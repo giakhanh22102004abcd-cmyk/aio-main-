@@ -1,0 +1,311 @@
+"""Các phần của giao diện kiểm thử được mà không cần chạy ứng dụng:
+bảng màu (độ tương phản WCAG), dựng HTML, trạng thái phiên."""
+
+from __future__ import annotations
+
+import pytest
+
+from ai_notebook.config import PROJECT_ROOT, Settings
+from ai_notebook.models import Answer, AnswerKind, SearchHit, TextBlock, TocEntry
+from ai_notebook.ui import components, theme
+from ai_notebook.ui.compat import stretch
+from ai_notebook.ui.state import QUERY_INPUT_KEY, Exchange, NotebookState, Source
+
+# --------------------------------------------------------------------------- #
+# Bảng màu
+# --------------------------------------------------------------------------- #
+
+AA_NORMAL_TEXT = 4.5  # WCAG 2.2, tiêu chí 1.4.3
+
+TEXT_PAIRS = [
+    ("text", "background"),
+    ("text", "surface"),
+    ("muted", "background"),
+    ("muted", "surface"),
+    ("accent", "background"),
+    ("accent", "surface"),
+    ("accent", "accent_soft"),
+    ("text", "accent_soft"),  # từ khớp được tô sáng trong kết quả tìm kiếm
+    ("on_accent", "accent"),
+]
+
+
+def test_contrast_ratio_reference_values():
+    assert theme.contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21.0)
+    assert theme.contrast_ratio("#777777", "#777777") == pytest.approx(1.0)
+    assert theme.contrast_ratio("#767676", "#FFFFFF") == pytest.approx(4.54, abs=0.01)
+
+
+@pytest.mark.parametrize(("foreground", "background"), TEXT_PAIRS)
+def test_text_colors_meet_wcag_aa(foreground, background):
+    ratio = theme.contrast_ratio(theme.PALETTE[foreground], theme.PALETTE[background])
+    assert ratio >= AA_NORMAL_TEXT, f"{foreground} trên {background}: {ratio:.2f}:1"
+
+
+def test_streamlit_theme_matches_the_palette():
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib
+
+    config = tomllib.loads((PROJECT_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    streamlit_theme = config["theme"]
+    assert streamlit_theme["primaryColor"] == theme.PALETTE["accent"]
+    assert streamlit_theme["backgroundColor"] == theme.PALETTE["background"]
+    assert streamlit_theme["secondaryBackgroundColor"] == theme.PALETTE["surface"]
+    assert streamlit_theme["textColor"] == theme.PALETTE["text"]
+    assert config["server"]["maxUploadSize"] == Settings().max_upload_mb
+
+
+def test_stylesheet_declares_every_palette_color():
+    css = theme.stylesheet()
+    for name, value in theme.PALETTE.items():
+        assert f"--nb-{name.replace('_', '-')}:{value};" in css
+    assert ".nb-prose" in css
+
+
+def test_stylesheet_uses_only_declared_variables():
+    import re
+
+    css = theme.stylesheet()
+    declared = set(re.findall(r"(--nb-[a-z-]+):", css))
+    used = set(re.findall(r"var\((--nb-[a-z-]+)\)", css))
+    assert used <= declared
+
+
+# --------------------------------------------------------------------------- #
+# Dựng HTML
+# --------------------------------------------------------------------------- #
+
+
+def test_escape_neutralises_html_and_math_delimiters():
+    assert components.escape('<script>alert("x")</script> $a$') == (
+        "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &#36;a&#36;"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "label"),
+    [
+        ("1. Khái niệm", r"1\. Khái niệm"),  # không thành mục của danh sách đánh số
+        ("III.2. Chunking", r"III\.2\. Chunking"),
+        ("bai_giang_v2.pdf", r"bai\_giang\_v2\.pdf"),  # không thành chữ nghiêng
+        ("- ghi chú *quan trọng*", r"\- ghi chú \*quan trọng\*"),
+        ("Giá $5 :red[x]", r"Giá \$5 \:red\[x\]"),
+        ("Mục lục", "Mục lục"),
+    ],
+)
+def test_plain_label_escapes_markdown(text, label):
+    assert components.plain_label(text) == label
+
+
+def test_prose_is_a_single_line_of_html():
+    markup = components.prose_html([TextBlock("dòng 1\ndòng 2", 1), TextBlock("• a", 1)])
+    assert "\n" not in markup  # dòng trống hay xuống dòng sẽ khiến Markdown cắt ngang HTML
+
+
+def test_prose_escapes_document_text():
+    markup = components.prose_html([TextBlock("if a < b && c > d: <b>đậm</b>", 1)])
+    assert "<b>" not in markup and "&lt;b&gt;" in markup
+
+
+def test_prose_roles():
+    markup = components.prose_html(
+        [TextBlock("4. Giả mã", 1, "heading"), TextBlock("Bài 1", 1, "strong"), TextBlock("Thân bài", 1)]
+    )
+    assert '<div class="nb-heading" role="heading" aria-level="2">4. Giả mã</div>' in markup
+    assert '<div class="nb-subheading" role="heading" aria-level="3">Bài 1</div>' in markup
+    assert "<p>Thân bài</p>" in markup
+
+
+def test_bold_label_is_emphasis_not_a_heading():
+    markup = components.prose_html(
+        [TextBlock("Ví dụ:", 1, "strong"), TextBlock("Không dùng cho mảng chưa sắp xếp.", 1, "strong")]
+    )
+    assert 'role="heading"' not in markup
+    assert "<p><strong>Ví dụ:</strong></p>" in markup
+
+
+def test_adjacent_bullet_blocks_share_one_list():
+    markup = components.prose_html(
+        [TextBlock("Mở đầu:", 1), TextBlock("• một", 1), TextBlock("- hai", 1), TextBlock("Kết.", 1)]
+    )
+    assert markup.count("<ul>") == 1
+    assert "<p>Mở đầu:</p><ul><li>một</li><li>hai</li></ul><p>Kết.</p>" in markup
+
+
+def test_hard_line_breaks_stay_in_the_same_paragraph():
+    markup = components.prose_html([TextBlock("trả về -1.\nVí dụ:", 1)])
+    assert "<p>trả về -1.<br>Ví dụ:</p>" in markup
+
+
+def test_continuation_line_stays_inside_its_list_item():
+    markup = components.prose_html([TextBlock("• mục dài\nphần nối tiếp", 1)])
+    assert "<li>mục dài<br>phần nối tiếp</li>" in markup
+
+
+def test_negative_number_is_not_a_bullet():
+    assert "<ul>" not in components.prose_html([TextBlock("-1 là giá trị trả về", 1)])
+
+
+def test_toc_markup():
+    markup = components.toc_html([TocEntry("I. Mở đầu", "2", 1), TocEntry("I.1. <Nền>", "", 2)])
+    assert '<li class="nb-level-1"><span class="nb-toc-title">I. Mở đầu</span>' in markup
+    assert '<span class="nb-toc-page">trang 2</span>' in markup
+    assert "I.1. &lt;Nền&gt;" in markup and markup.count("nb-toc-page") == 1
+
+
+def test_meta_line():
+    markup = components.meta_html("Mục", ["a.pdf", "", "trang 1–2"])
+    assert markup.count("<span>") == 2 and '<span class="nb-chip">Mục</span>' in markup
+
+
+@pytest.mark.parametrize(("first", "last", "label"), [(3, 3, "trang 3"), (1, 2, "trang 1–2")])
+def test_page_span_label(first, last, label):
+    assert components.page_span_label(first, last) == label
+
+
+def test_stretch_matches_the_installed_streamlit():
+    import inspect
+
+    import streamlit as st
+
+    kwargs = stretch(st.button)
+    assert kwargs in ({"width": "stretch"}, {"use_container_width": True})
+    assert set(kwargs) <= set(inspect.signature(st.button).parameters)
+
+
+# --------------------------------------------------------------------------- #
+# Trạng thái phiên
+# --------------------------------------------------------------------------- #
+
+
+def _exchange(query: str, source: Source, found: bool = True) -> Exchange:
+    kind = AnswerKind.TOC if found else AnswerKind.MESSAGE
+    return Exchange(query=query, answer=Answer(kind=kind, query=query), source=source)
+
+
+class TestNotebookState:
+    def test_new_session_gets_an_id_once(self):
+        store: dict = {}
+        first = NotebookState(store)
+        again = NotebookState(store)
+        assert first.is_new and not again.is_new
+        assert first.session_id == again.session_id and len(first.session_id) == 32
+
+    def test_adding_a_source_makes_it_active(self):
+        state = NotebookState({})
+        assert state.active_source is None
+        first, second = Source("a.pdf", "/a.pdf"), Source("b.pdf", "/b.pdf")
+        state.add_source(first)
+        state.add_source(second)
+        assert state.active_source == second and state.sources == [first, second]
+
+    def test_re_adding_a_source_does_not_duplicate_it(self):
+        state = NotebookState({})
+        state.add_source(Source("a.pdf", "/a.pdf"))
+        state.add_source(Source("a (mới).pdf", "/a.pdf"))
+        assert [source.name for source in state.sources] == ["a (mới).pdf"]
+
+    def test_ask_queues_the_query_and_fills_the_input(self):
+        store: dict = {}
+        state = NotebookState(store)
+        state.ask("4. Giả mã")
+        assert store[QUERY_INPUT_KEY] == "4. Giả mã"
+        assert state.take_pending() == "4. Giả mã"
+        assert state.take_pending() is None
+
+    def test_history_is_recent_first_unique_and_bounded(self):
+        state = NotebookState({})
+        source = Source("a.pdf", "/a.pdf")
+        for query in ["một", "hai", "MỘT", "ba"]:
+            state.record(_exchange(query, source), max_history=2)
+        assert state.history == ["ba", "MỘT"]
+        assert state.current.query == "ba"
+
+    def test_failed_queries_are_shown_but_not_kept_in_history(self):
+        state = NotebookState({})
+        state.record(_exchange("không có", Source("a.pdf", "/a.pdf"), found=False), max_history=5)
+        assert state.current is not None and state.history == []
+
+    def test_flashes_are_shown_once(self):
+        state = NotebookState({})
+        state.flash("success", "Đã thêm")
+        assert [flash.text for flash in state.take_flashes()] == ["Đã thêm"]
+        assert state.take_flashes() == []
+
+    def test_reset_clears_everything_but_the_session(self):
+        store: dict = {}
+        state = NotebookState(store)
+        session_id, uploader_key = state.session_id, state.uploader_key
+        state.add_source(Source("a.pdf", "/a.pdf"))
+        state.record(_exchange("một", state.active_source), max_history=5)
+        state.request_reset()
+        state.reset()
+        assert state.sources == [] and state.current is None and state.history == []
+        assert not state.confirming_reset
+        assert state.session_id == session_id
+        assert state.uploader_key != uploader_key  # ô tải tệp được làm trống
+
+    def test_blank_notebook_name_falls_back_to_default(self):
+        from ai_notebook.ui.state import DEFAULT_NOTEBOOK_NAME, NOTEBOOK_NAME_KEY
+
+        store: dict = {}
+        state = NotebookState(store)
+        store[NOTEBOOK_NAME_KEY] = "   "
+        assert state.notebook_name == DEFAULT_NOTEBOOK_NAME
+
+
+# --------------------------------------------------------------------------- #
+# Kết quả tìm theo nội dung
+# --------------------------------------------------------------------------- #
+
+
+class TestSearchResults:
+    def test_highlight_wraps_the_spans_and_escapes_the_rest(self):
+        markup = components.highlight_html("a < b & search", ((8, 14),))
+        assert markup == "a &lt; b &amp; <mark>search</mark>"
+
+    def test_highlight_joins_neighbouring_words(self):
+        text = "gọi đệ quy, rồi quy đổi"
+        spans = ((4, 6), (7, 10), (16, 19))
+        assert components.highlight_html(text, spans) == "gọi <mark>đệ quy</mark>, rồi <mark>quy</mark> đổi"
+
+    def test_highlight_does_not_join_across_punctuation(self):
+        assert components.highlight_html("left, right", ((0, 4), (6, 11))) == "<mark>left</mark>, <mark>right</mark>"
+
+    @pytest.mark.parametrize("spans", [((5, 99),), ((-2, 3),), ((4, 4),), ((6, 2),)])
+    def test_highlight_ignores_spans_outside_the_text(self, spans):
+        assert components.highlight_html("plain text", spans) == "plain text"
+
+    def test_highlight_ignores_overlapping_spans(self):
+        assert components.highlight_html("abcdef", ((0, 4), (2, 6))) == "<mark>abcd</mark>ef"
+
+    def test_hits_are_grouped_by_section_in_rank_order(self):
+        hits = [
+            SearchHit("first", page=2, section="B"),
+            SearchHit("second", page=1, section="A"),
+            SearchHit("third", page=3, section="B"),
+        ]
+        groups = components.group_hits(hits)
+        assert [(section, [hit.text for hit in group]) for section, group in groups] == [
+            ("B", ["first", "third"]),
+            ("A", ["second"]),
+        ]
+
+    def test_hit_card_shows_section_pages_and_highlights(self):
+        hits = [SearchHit("Mảng phải được sắp xếp.", page=1, section="2. Điều kiện", spans=((0, 4),))]
+        markup = components.hit_group_html("2. Điều kiện", hits)
+        assert 'aria-level="2">2. Điều kiện</div>' in markup
+        assert '<span class="nb-hit-page">Trang 1</span><mark>Mảng</mark> phải được sắp xếp.' in markup
+        assert "\n" not in markup  # HTML cho st.markdown phải nằm trên một dòng
+
+    def test_hit_card_before_the_first_heading_gets_a_plain_title(self):
+        markup = components.hit_group_html("", [SearchHit("Tên tài liệu", page=1)])
+        assert "Phần mở đầu tài liệu" in markup
+
+    def test_hit_card_escapes_document_text(self):
+        hits = [SearchHit("<script>alert(1)</script>", page=1, section="<b>x</b>", spans=((1, 7),))]
+        markup = components.hit_group_html("<b>x</b>", hits)
+        assert "<script>" not in markup and "<b>" not in markup
+        assert "&lt;<mark>script</mark>&gt;" in markup

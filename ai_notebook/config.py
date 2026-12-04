@@ -1,0 +1,79 @@
+"""Cấu hình trung tâm của ứng dụng.
+
+Mọi hằng số có thể tinh chỉnh nằm ở đây, không rải rác trong mã. Một số giá trị
+có thể ghi đè bằng biến môi trường (tiền tố ``AI_NOTEBOOK_``) để chạy thử hoặc
+triển khai mà không phải sửa mã.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+_TRUE_VALUES = {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Toàn bộ thiết lập của ứng dụng (bất biến trong một lần chạy)."""
+
+    app_name: str = "Khánh AI Notebook"
+    tagline: str = "Hỏi theo mục — nhận lại đúng nội dung, đúng thứ tự như trong tài liệu."
+
+    #: Thư mục dữ liệu tạm: PDF đã tải lên và ảnh đã cắt. Có thể xoá bất cứ lúc nào.
+    runtime_dir: Path = PROJECT_ROOT / "runtime"
+    #: Tài liệu mẫu cho nút "Dùng thử với tài liệu mẫu".
+    sample_pdf: Path = PROJECT_ROOT / "samples" / "binary-search-algorithm.pdf"
+
+    #: Hệ số phóng khi cắt ảnh từ PDF (2.0 = 144 dpi, nét trên màn hình HiDPI).
+    pdf_zoom: float = 2.0
+    #: Số pixel CSS hiển thị cho mỗi point PDF, để chữ trong ảnh cùng cỡ với chữ thường.
+    image_display_scale: float = 1.4
+    #: Nối các dòng bị ngắt mềm thành đoạn văn hoàn chỉnh.
+    reflow_paragraphs: bool = True
+    #: Hiện khung "văn bản trích xuất" bên dưới câu trả lời để sao chép.
+    show_copy_text: bool = False
+    #: Số gợi ý câu hỏi hiển thị bên dưới ô nhập.
+    max_suggestions: int = 4
+    #: Số câu hỏi gần đây được giữ trong lịch sử của một phiên.
+    max_history: int = 8
+
+    #: Kích thước tối đa của một tệp tải lên (MB). Giữ khớp với
+    #: ``server.maxUploadSize`` trong ``.streamlit/config.toml``.
+    max_upload_mb: int = 50
+    #: Dữ liệu của phiên không còn hoạt động quá số giờ này sẽ bị dọn.
+    session_ttl_hours: float = 24.0
+
+    @property
+    def sessions_dir(self) -> Path:
+        """Mỗi phiên trình duyệt có một thư mục riêng, không lẫn tệp của nhau."""
+        return self.runtime_dir / "sessions"
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    return default if raw is None else raw.strip().lower() in _TRUE_VALUES
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ[name])
+    except (KeyError, ValueError):
+        return default
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Trả về thiết lập hiện hành (đọc biến môi trường đúng một lần)."""
+    defaults = Settings()
+    runtime = os.environ.get("AI_NOTEBOOK_RUNTIME_DIR")
+    return Settings(
+        runtime_dir=Path(runtime).expanduser().resolve() if runtime else defaults.runtime_dir,
+        pdf_zoom=_env_float("AI_NOTEBOOK_PDF_ZOOM", defaults.pdf_zoom),
+        reflow_paragraphs=_env_flag("AI_NOTEBOOK_REFLOW", defaults.reflow_paragraphs),
+        show_copy_text=_env_flag("AI_NOTEBOOK_SHOW_COPY_TEXT", defaults.show_copy_text),
+    )

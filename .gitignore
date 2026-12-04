@@ -1,0 +1,37 @@
+# Dữ liệu tạm của ứng dụng: PDF người dùng tải lên và ảnh đã cắt
+runtime/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Môi trường ảo
+.venv/
+venv/
+
+# Kiểm thử
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Thông tin bí mật của Streamlit (không bao giờ đưa lên kho mã)
+.streamlit/secrets.toml
+
+# Trình soạn thảo, hệ điều hành
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Bộ nhớ đệm công cụ, báo cáo độ phủ, biến môi trường, nhật ký và tệp cục bộ
+.ruff_cache/
+.coverage.*
+coverage.xml
+.env
+.env.*
+*.log
+.claude/
+desktop.ini

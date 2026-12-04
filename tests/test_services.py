@@ -1,0 +1,265 @@
+"""Tầng dịch vụ: phân loại câu hỏi, trả lời, lưu trữ theo phiên."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from ai_notebook.models import AnswerKind
+from ai_notebook.pdf import PdfError
+from ai_notebook.services import NotebookService, NotebookStorage, UploadError, parse_intent, safe_pdf_name
+
+SESSION = "a" * 32
+OTHER_SESSION = "b" * 32
+PDF_BYTES = b"%PDF-1.7\n%stub\n"
+
+
+# --------------------------------------------------------------------------- #
+# Phân loại câu hỏi
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Mục lục", (AnswerKind.TOC, None)),
+        ("xem mục lục", (AnswerKind.TOC, None)),
+        ("TOC", (AnswerKind.TOC, None)),
+        ("Hình 2", (AnswerKind.FIGURE, 2)),
+        ("cho xem hình 12", (AnswerKind.FIGURE, 12)),
+        ("Figure 3", (AnswerKind.FIGURE, 3)),
+        ("fig 4", (AnswerKind.FIGURE, 4)),
+        ("4. Giả mã", (AnswerKind.SECTION, None)),
+        ("Hình thức trình bày", (AnswerKind.SECTION, None)),  # "hình" không kèm số
+        ("tìm: đệ quy", (AnswerKind.SEARCH, None)),
+        ("Tim kiem : hình 2", (AnswerKind.SEARCH, None)),  # tiền tố thắng mọi cách hiểu khác
+        ("search: recursion", (AnswerKind.SEARCH, None)),
+        ("Tìm kiếm nhị phân", (AnswerKind.SECTION, None)),  # không có dấu hai chấm: là tên mục
+        ("4. Giả mã: tổng quan", (AnswerKind.SECTION, None)),
+    ],
+)
+def test_parse_intent(query, expected):
+    assert parse_intent(query) == expected
+
+
+# --------------------------------------------------------------------------- #
+# Trả lời
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture()
+def service(settings):
+    return NotebookService(settings)
+
+
+class TestAnswer:
+    def test_section(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "  4.   Giả mã ", tmp_path)
+        assert answer.kind is AnswerKind.SECTION and answer.found
+        assert answer.query == "4. Giả mã"  # khoảng trắng thừa được dọn
+        assert answer.section.title == "4. Giả mã"
+
+    def test_section_not_found_offers_alternatives(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "Cài đặt Java nâng cao", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE and not answer.found
+        assert "Không tìm thấy" in answer.message
+        assert "5. Cài đặt Python (vòng lặp)" in answer.suggestions
+
+    def test_keywords_fall_back_to_content_search(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "mảng đã sắp xếp", tmp_path)
+        assert answer.kind is AnswerKind.SEARCH and answer.found
+        assert "Không có mục nào tên “mảng đã sắp xếp”" in answer.message
+        assert [hit.section for hit in answer.hits] == ["2. Điều kiện áp dụng", "1. Khái niệm"]
+        assert answer.suggestions == ()  # mỗi kết quả đã dẫn tới mục của nó
+
+    def test_section_title_wins_over_content_search(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "vòng lặp", tmp_path)
+        assert answer.kind is AnswerKind.SECTION
+        assert answer.section.title == "5. Cài đặt Python (vòng lặp)"
+
+    def test_search_prefix_forces_content_search(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "tìm: vòng lặp", tmp_path)
+        assert answer.kind is AnswerKind.SEARCH and answer.message == ""
+        assert answer.query == "tìm: vòng lặp"
+        assert all("vòng lặp" in hit.text for hit in answer.hits)
+
+    def test_search_prefix_without_keywords_explains_itself(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "tìm:", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE and "từ khoá" in answer.message
+
+    def test_search_without_results_says_so(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "search: quantum computing", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE and not answer.found
+        assert "Không có đoạn nào khớp với “quantum computing”" in answer.message
+
+    def test_keyword_found_only_in_a_title_points_to_that_section(self, service, sample_pdf, tmp_path):
+        # "Giả mã" chỉ có ở tên mục; thân mục là một khung mã không chứa hai từ này.
+        answer = service.answer(sample_pdf, "tìm: giả mã", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE and not answer.found
+        assert "có mục mang tên này" in answer.message
+        assert answer.suggestions == ("4. Giả mã",)
+
+    def test_search_debug_dict_is_compact_json(self, service, sample_pdf, tmp_path):
+        import json
+
+        data = service.answer(sample_pdf, "đệ quy", tmp_path).to_debug_dict()
+        assert data["kind"] == "search" and len(data["hits"]) == 4
+        assert all("spans" not in hit and hit["score"] > 0 for hit in data["hits"])
+        json.dumps(data)
+
+    def test_nothing_similar_still_suggests_the_first_sections(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "zzzz", tmp_path)
+        assert answer.suggestions[0] == "1. Khái niệm"
+
+    def test_figure(self, service, synthetic_pdf, tmp_path):
+        answer = service.answer(synthetic_pdf, "figure 1", tmp_path)
+        assert answer.kind is AnswerKind.FIGURE
+        assert answer.figure.caption == "Figure 1: A red square"
+
+    def test_missing_figure_suggests_existing_ones(self, service, synthetic_pdf, tmp_path):
+        answer = service.answer(synthetic_pdf, "Hình 7", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE
+        assert answer.suggestions == ("Hình 1",)
+
+    def test_missing_figure_in_document_without_figures(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "Hình 2", tmp_path)
+        assert "không có hình nào" in answer.message and answer.suggestions == ()
+
+    def test_toc_page(self, service, toc_pdf, tmp_path):
+        answer = service.answer(toc_pdf, "Mục lục", tmp_path)
+        assert answer.kind is AnswerKind.TOC
+        assert answer.toc[0].title == "I. Introduction" and answer.toc[0].page == "2"
+
+    def test_outline_when_there_is_no_toc_page(self, service, sample_pdf, tmp_path):
+        answer = service.answer(sample_pdf, "Mục lục", tmp_path)
+        assert answer.kind is AnswerKind.OUTLINE
+        assert [entry.title for entry in answer.toc][:2] == ["1. Khái niệm", "2. Điều kiện áp dụng"]
+        assert answer.toc[-1].page == "2"
+        assert "tự động" in answer.message
+
+    def test_empty_query(self, service, sample_pdf, tmp_path):
+        assert service.answer(sample_pdf, "   ", tmp_path).kind is AnswerKind.MESSAGE
+
+    def test_unreadable_file_becomes_a_message(self, service, tmp_path):
+        broken = tmp_path / "broken.pdf"
+        broken.write_bytes(b"%PDF-1.7 broken")
+        answer = service.answer(broken, "1. Mở đầu", tmp_path / "out")
+        assert answer.kind is AnswerKind.MESSAGE and "broken.pdf" in answer.message
+
+    def test_debug_dict_is_compact_json(self, service, sample_pdf, tmp_path):
+        import json
+
+        data = service.answer(sample_pdf, "6. Bài tập thực hành", tmp_path).to_debug_dict()
+        assert data["kind"] == "section" and "copy_text" not in data["section"]
+        assert all(len(block.get("text", "")) <= 161 for block in data["section"]["blocks"])
+        json.dumps(data)  # phải chuyển được sang JSON
+
+
+class TestOutline:
+    def test_outline_of_sample(self, service, sample_pdf):
+        outline = service.outline(sample_pdf)
+        assert outline.page_count == 2 and len(outline.headings) == 6
+        assert outline.has_text_layer and not outline.has_toc_page
+        assert outline.suggested_queries(4) == ["1. Khái niệm", "2. Điều kiện áp dụng", "Mục lục"]
+
+    def test_outline_lists_only_primary_headings_and_figures(self, service, synthetic_pdf):
+        outline = service.outline(synthetic_pdf)
+        assert "1. Prepare the data" not in [heading.title for heading in outline.headings]
+        assert outline.figure_numbers == (1,)
+        assert outline.suggested_queries(4)[-1] == "Hình 1"
+
+    def test_outline_detects_toc_page(self, service, toc_pdf):
+        assert service.outline(toc_pdf).has_toc_page
+
+    def test_outline_raises_for_broken_file(self, service, tmp_path):
+        broken = tmp_path / "broken.pdf"
+        broken.write_bytes(b"nope")
+        with pytest.raises(PdfError):
+            service.outline(broken)
+
+
+# --------------------------------------------------------------------------- #
+# Lưu trữ
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Bài giảng RAG (v2).PDF", "Bài giảng RAG (v2).pdf"),
+        ("../../etc/passwd", "passwd.pdf"),
+        ("C:\\Users\\x\\secret.pdf", "secret.pdf"),
+        ('a<b>:"c|d?.pdf', "a_b_c_d_.pdf"),
+        ("...pdf", "tai-lieu.pdf"),
+        ("", "tai-lieu.pdf"),
+        ("x" * 300 + ".pdf", "x" * 80 + ".pdf"),
+    ],
+)
+def test_safe_pdf_name(raw, expected):
+    assert safe_pdf_name(raw) == expected
+
+
+class TestStorage:
+    def test_saves_a_valid_pdf_inside_the_session_folder(self, settings):
+        storage = NotebookStorage(settings, SESSION)
+        path = storage.save_upload("../bài 1.pdf", PDF_BYTES)
+        assert path == storage.uploads_dir / "bài 1.pdf"
+        assert path.read_bytes() == PDF_BYTES
+        assert settings.sessions_dir in path.parents
+
+    @pytest.mark.parametrize(
+        ("data", "reason"),
+        [(b"", "rỗng"), (b"<html>not a pdf</html>", "không phải là tệp PDF")],
+    )
+    def test_rejects_invalid_uploads(self, settings, data, reason):
+        with pytest.raises(UploadError, match=reason):
+            NotebookStorage(settings, SESSION).save_upload("x.pdf", data)
+
+    def test_rejects_oversized_uploads(self, tmp_path):
+        from ai_notebook.config import Settings
+
+        tiny_limit = Settings(runtime_dir=tmp_path, max_upload_mb=0)
+        with pytest.raises(UploadError, match="lớn hơn giới hạn"):
+            NotebookStorage(tiny_limit, SESSION).save_upload("x.pdf", PDF_BYTES)
+
+    def test_sessions_do_not_share_files(self, settings):
+        mine, theirs = NotebookStorage(settings, SESSION), NotebookStorage(settings, OTHER_SESSION)
+        mine.save_upload("a.pdf", PDF_BYTES)
+        theirs.save_upload("a.pdf", PDF_BYTES + b"other")
+        mine.clear()
+        assert not mine.root.exists()
+        assert (theirs.uploads_dir / "a.pdf").is_file()
+
+    @pytest.mark.parametrize("bad_id", ["", "short", "../escape-attempt", "a/b" * 8, "x" * 100])
+    def test_rejects_unsafe_session_ids(self, settings, bad_id):
+        with pytest.raises(ValueError):
+            NotebookStorage(settings, bad_id)
+
+    def test_render_dir_is_stable_and_specific(self, settings):
+        storage = NotebookStorage(settings, SESSION)
+        first = storage.render_dir("doc.pdf", "4. Giả mã")
+        assert first == storage.render_dir("doc.pdf", "4.  giả   MÃ")  # cùng câu hỏi
+        assert first != storage.render_dir("doc.pdf", "5. Cài đặt")
+        assert first != storage.render_dir("other.pdf", "4. Giả mã")
+        assert storage.rendered_dir in first.parents
+
+    def test_render_dir_names_are_filesystem_safe(self, settings):
+        directory = NotebookStorage(settings, SESSION).render_dir("d.pdf", '<>:"/\\|?* ../..')
+        assert all(char.isalnum() or char == "-" for char in directory.name)
+
+    def test_purge_removes_only_expired_sessions(self, settings):
+        fresh, stale = NotebookStorage(settings, SESSION), NotebookStorage(settings, OTHER_SESSION)
+        fresh.save_upload("a.pdf", PDF_BYTES)
+        stale.save_upload("a.pdf", PDF_BYTES)
+        two_days_ago = time.time() - 48 * 3600
+        os.utime(stale.root, (two_days_ago, two_days_ago))
+
+        assert NotebookStorage.purge_stale(settings) == 1
+        assert fresh.root.exists() and not stale.root.exists()
+
+    def test_purge_on_missing_runtime_dir_is_a_no_op(self, settings):
+        assert NotebookStorage.purge_stale(settings) == 0
+        assert not Path(settings.runtime_dir).exists()

@@ -1,0 +1,7 @@
+# -*- coding: utf-8 -*-
+# Thư viện cần để chạy ứng dụng.
+#   pip install -r requirements.txt
+#
+# Cận dưới là các phiên bản thấp nhất mà bộ kiểm thử thực sự chạy qua.
+streamlit>=1.35
+pymupdf>=1.24

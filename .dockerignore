@@ -1,0 +1,20 @@
+# Chỉ những gì ứng dụng cần mới được đưa vào ngữ cảnh build.
+.git
+.github
+.venv
+venv
+runtime
+tests
+docs
+scripts
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage*
+htmlcov
+*.md
+Dockerfile
+.dockerignore
+# Dockerfile chép cả thư mục .streamlit: thông tin bí mật không được lọt vào ảnh.
+.streamlit/secrets.toml

@@ -1,0 +1,24 @@
+# Cấu hình Streamlit của Khánh AI Notebook.
+# Tài liệu: https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+
+[theme]
+# Bốn màu nền tảng — phải khớp với PALETTE trong ai_notebook/ui/theme.py
+# (tests/test_ui_units.py kiểm tra điều này và kiểm tra độ tương phản WCAG).
+base = "light"
+primaryColor = "#1E6B3A"
+backgroundColor = "#FAF8F3"
+secondaryBackgroundColor = "#F0EDE4"
+textColor = "#1F2A24"
+font = "sans serif"
+
+[client]
+# Ẩn các mục dành cho nhà phát triển trên thanh công cụ.
+toolbarMode = "minimal"
+
+[server]
+# Giới hạn kích thước tệp tải lên (MB) — khớp với Settings.max_upload_mb.
+maxUploadSize = 50
+
+[browser]
+# Không gửi số liệu sử dụng về Streamlit.
+gatherUsageStats = false

@@ -1,0 +1,50 @@
+[project]
+name = "khanh-ai-notebook"
+version = "2.0.0"
+description = "Hỏi tài liệu PDF theo tên mục và nhận lại văn bản, hình, khung mã đúng thứ tự như bản gốc."
+readme = "README.md"
+requires-python = ">=3.10"
+# Cận dưới là các phiên bản thấp nhất mà bộ kiểm thử thực sự chạy qua (xem .github/workflows/ci.yml).
+dependencies = [
+    "streamlit>=1.35",
+    "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+# Kho vector cho bước tìm kiếm ngữ nghĩa (ai_notebook.vectorstore).
+rag = ["chromadb>=0.5"]
+# Như requirements-dev.txt: ruff ghim bản phụ, tomli thay cho tomllib trên Python 3.10.
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.17,<0.18", "tomli>=2; python_version < '3.11'"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["ai_notebook*"]
+
+[tool.setuptools.package-data]
+"ai_notebook.ui" = ["styles.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "ui: kiểm thử chạy cả ứng dụng Streamlit (chậm hơn kiểm thử đơn vị)",
+]
+
+[tool.coverage.run]
+source = ["ai_notebook"]
+
+[tool.coverage.report]
+# CI thất bại nếu độ phủ dòng tụt xuống dưới mức này.
+fail_under = 90
+show_missing = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

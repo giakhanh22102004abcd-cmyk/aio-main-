@@ -1,0 +1,96 @@
+# Lịch sử thay đổi
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); số phiên
+bản theo [Semantic Versioning](https://semver.org/lang/vi/).
+
+## 2.0.0 — 2026-12-04
+
+Bản viết lại toàn bộ. Cách dùng không đổi (tải PDF lên, hỏi theo tên mục), nhưng
+mã nguồn, giao diện và cách đọc PDF đều được làm lại.
+
+### Thêm mới
+
+- **Tìm theo nội dung.** Khi câu hỏi không khớp tên mục nào, hoặc khi gõ
+  `tìm: …`, ứng dụng trả về các đoạn văn khớp nhất, tô đậm từ khớp, gom theo mục
+  và có nút mở cả mục. Xếp hạng bằng BM25 tự cài đặt, so khớp không dấu nhưng ưu
+  tiên đúng dấu (`ai_notebook/pdf/search.py`). Từ khoá chỉ xuất hiện ở tên mục
+  thì ứng dụng chỉ đường tới mục đó.
+- **Bộ nhớ đệm kết quả phân tích.** Câu hỏi thứ hai trên cùng một tài liệu không
+  phải đọc lại từng trang; danh sách tiêu đề và chỉ mục tìm kiếm cũng được nhớ.
+  Số đo trong [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- **Gói `ai_notebook`** chia ba tầng `pdf → services → ui` trên nền `config` và
+  `models`, phụ thuộc một chiều; chỉ tầng `ui` dùng Streamlit.
+- **Giao diện mới** kiểu "nguồn bên trái — nội dung ở giữa": dàn ý tài liệu, gợi
+  ý câu hỏi lấy từ chính tài liệu, lịch sử đã xem, màn hình chào có tài liệu mẫu
+  (do dự án tự soạn, dựng lại được bằng `scripts/make_sample_pdf.py`), dòng
+  nguồn (tệp, trang, số khối) trên mỗi câu trả lời.
+- **Không còn ngõ cụt.** Hỏi `Mục lục` trên tài liệu không có trang mục lục thì
+  nhận dàn ý dựng từ các tiêu đề; hỏi sai tên mục thì nhận các mục gần giống để
+  bấm. Trước đây cả hai trường hợp chỉ có một dòng "không tìm thấy".
+- **Sao chép được mã trong ảnh:** mỗi ảnh khung mã kèm bản văn bản đã bỏ số dòng
+  và dựng lại thụt lề.
+- **Lưu trữ theo phiên:** mỗi phiên trình duyệt một thư mục riêng, tự dọn sau 24
+  giờ không hoạt động; tệp tải lên được kiểm tra chữ ký `%PDF-`, kích thước và
+  tên tệp.
+- **Bộ kiểm thử** pytest gồm kiểm thử đơn vị, kiểm thử trên PDF thật và kiểm thử
+  cả ứng dụng bằng `streamlit.testing`.
+- **Công cụ phát triển:** ruff (lint + định dạng, ghim ở bản 0.17.x), ngưỡng độ
+  phủ 90 %, GitHub Actions (`.github/workflows/ci.yml`), `Dockerfile`,
+  `scripts/benchmark.py`, `scripts/check.ps1`, `.gitattributes` cố định kiểu
+  xuống dòng (LF, riêng tệp `.ps1` dùng CRLF).
+- **Tài liệu:** README, kiến trúc, tài liệu tham khảo thiết kế, kết quả đo.
+
+### Thay đổi
+
+- **Sửa lỗi dính chữ tận gốc.** Khoảng trắng được chèn theo khoảng hở thật giữa
+  các ký tự trên trang, thay cho các quy tắc "đoán từ" của V56–V58.
+- **Mở tệp một lần cho mỗi câu hỏi** bằng context manager — thay cho loạt bản vá
+  lỗi `document closed` của V53–V55.
+- **Header/footer** được nhận ra bằng cách đếm phần lặp lại ở lề của các trang,
+  không còn phụ thuộc hoàn toàn vào danh sách dòng cố định. Danh sách cố định
+  các mảnh của dòng liên hệ nay chỉ áp dụng trong dải lề trên/dưới, nên đoạn
+  thân bài có nhắc tới, chẳng hạn, một đường dẫn Facebook không còn bị bỏ mất.
+- Tự tách đoạn văn từ hình học của trang, nên kết quả giống nhau trên PyMuPDF
+  1.24 và 2.x (hai dòng phiên bản chia khối khác nhau). Một hàng được nối vào
+  đoạn đang mở khi từ đầu tiên của nó — bề rộng đo từ toạ độ thật của các ký tự
+  — không vừa chỗ trống cuối hàng trước, nên văn bản canh trái cũng ra đúng từng
+  đoạn. Một đoạn văn hay một mục danh sách bị PyMuPDF cắt thành hai khối cũng
+  được nối lại.
+- Yêu cầu tối thiểu: Python 3.10, Streamlit 1.35, PyMuPDF 1.24.
+
+### Sửa lỗi
+
+- Quy tắc tách từ cũ làm hỏng văn bản vốn đúng: "kiểm tra" → "kiểm t ra",
+  "app.py" → "app. py", "OpenAI" → "Open AI".
+- Mọi phiên dùng chung một thư mục `runtime/`: hai người tải tệp cùng tên ghi đè
+  lên nhau, và nút xoá notebook của một người xoá luôn tệp của mọi người khác.
+- Đoạn văn không có chữ Latin nào (chữ Hán, Hy Lạp, Kirin…) bị coi là khối rỗng
+  và bị bỏ mất ở bất kỳ đâu trên trang. Nay ở giữa trang chỉ khối toàn ký hiệu
+  ("•", "—") mới bị bỏ.
+
+### Gỡ bỏ
+
+- `INSTALL_V58.ps1` — trình cài đặt cũ tự tắt mọi tiến trình Python trên máy và
+  chép đè vào `D:\aio`. Thay bằng `scripts/start.ps1`, chỉ tạo `.venv` trong thư
+  mục dự án.
+- Thư mục `src/` và `scip2/` (mã cũ, bản sao `ChromaVectorStore.py`, sổ tay
+  `notebook.ipynb`). Lớp bọc ChromaDB được giữ lại và viết gọn ở
+  `ai_notebook/vectorstore/`.
+- Đoạn CSS ẩn mục "Clear caches" (V56). Thanh công cụ của Streamlit nay được thu
+  gọn bằng thiết lập chính thức `toolbarMode = "minimal"`.
+
+## Các bản trước (V52–V58)
+
+Loạt bản vá nối tiếp trên cùng một cấu trúc `app.py` + `src/`, không đánh số
+theo Semantic Versioning.
+
+| Bản | Nội dung chính |
+| --- | --- |
+| V58 | Sửa khoảng trắng tổng quát cho văn bản trích từ PDF |
+| V57 | Mở rộng danh sách cụm tiếng Việt bị dính chữ |
+| V56 | Sửa dính chữ; ẩn mục "Clear caches" của Streamlit |
+| V53–V55 | Các bản vá lỗi `ValueError: document closed` |
+| V52 | Tách phần xử lý PDF thành nhiều mô-đun trong `src/` |
+
+Mã của các bản này không nằm trong lịch sử git của kho; kho bắt đầu từ bản
+2.0.0.

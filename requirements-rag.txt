@@ -1,0 +1,6 @@
+# -*- coding: utf-8 -*-
+# Tuỳ chọn: kho vector ChromaDB cho bước tìm kiếm ngữ nghĩa (ai_notebook.vectorstore).
+#   pip install -r requirements-rag.txt
+#
+# Cần chromadb >= 0.5: các bản 0.4.x dùng np.float_, đã bị gỡ khỏi NumPy 2.
+chromadb>=0.5
