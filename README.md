@@ -1,5 +1,3 @@
-<p align="center"><img src="docs/cover/cover.png" width="100%" alt="Project cover" /></p>
-
 # Khánh AI Notebook
 
 Hỏi một tài liệu PDF **theo tên mục hoặc từ khoá** và nhận lại đúng nội dung —
