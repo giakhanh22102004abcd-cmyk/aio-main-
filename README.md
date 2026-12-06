@@ -1,4 +1,77 @@
+<div align="center">
+
 # Khánh AI Notebook
+
+**Hỏi tài liệu PDF theo tên mục hoặc từ khóa, nhận lại đúng nội dung gốc kèm số trang**
+
+[Bài viết đầy đủ trên Notion](https://www.notion.so/42dadf769ce0812ebdd7cdb391ffc5a1) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
+
+| **~4 ms** | **95,6%** | **423** | **0** |
+|:---:|:---:|:---:|:---:|
+| tìm kiếm, tài liệu 200 trang | độ phủ kiểm thử | ca kiểm thử | lời gọi mô hình ngôn ngữ |
+
+</div>
+
+## Tóm tắt
+
+Ứng dụng trả lời câu hỏi trên tài liệu PDF bằng chính nội dung nguyên văn của tài liệu (văn bản, hình, khung mã, khung ghi chú) theo đúng thứ tự bản gốc, kèm số trang. Không dùng mô hình ngôn ngữ nên không có nội dung bịa. Tìm theo nội dung dùng BM25 tự cài đặt, hỗ trợ tiếng Việt có dấu và không dấu; kiến trúc ba tầng tách xử lý PDF khỏi giao diện.
+
+## 1. Giới thiệu
+
+**Bài toán.** Tìm lại một mục hay một khái niệm trong PDF bài giảng hàng trăm trang, giữ nguyên bố cục khung mã và hình, xử lý tiếng Việt bị dính chữ khi trích từ PDF.
+
+**Mục tiêu.**
+
+1. Nhận diện tiêu đề nhiều cấp và đúng phạm vi mục.
+2. Giữ đúng thứ tự văn bản, hình, khung mã.
+3. BM25 không phân biệt dấu.
+4. Nhanh từ câu hỏi thứ hai, kiểm thử đầy đủ.
+
+## 2. Phương pháp và kiến trúc
+
+- **Tầng xử lý PDF:** ký tự → dòng → đoạn, khôi phục khoảng trắng từ tọa độ, loại header/footer, phân loại khối, cắt ảnh.
+- **Tầng nghiệp vụ:** câu hỏi → câu trả lời, lưu trữ theo phiên.
+- **Tầng giao diện:** nơi duy nhất dùng Streamlit.
+- **Tìm kiếm:** BM25 tự cài đặt, bộ nhớ đệm chỉ mục.
+
+## 3. Kết quả
+
+| Hạng mục | Kết quả |
+|---|---|
+| Tìm theo nội dung, các lần sau | 0,8 ms (2 trang) · 4 ms (200 trang) |
+| Mở tài liệu 200 trang | khoảng 1 giây |
+| Kiểm thử | 423 ca, độ phủ dòng 95,6% |
+| CI | Linux và Windows, Python 3.10 và 3.12, Docker health check |
+
+## 4. Giới hạn và hướng tiếp theo
+
+**Giới hạn.**
+
+- Cần PDF có lớp văn bản, chưa có OCR.
+- Tìm theo từ khóa, chưa theo ngữ nghĩa.
+
+**Hướng tiếp theo.**
+
+1. Nối kho vector để tìm theo ngữ nghĩa.
+2. Thêm OCR.
+3. Hỏi trên nhiều tài liệu cùng lúc.
+
+## 5. Tài liệu tham khảo
+
+1. Robertson S., Zaragoza H. (2009). *The Probabilistic Relevance Framework: BM25 and Beyond.* Foundations and Trends in IR.
+2. Manning C. D., Raghavan P., Schütze H. (2008). *Introduction to Information Retrieval.* Cambridge University Press.
+3. Artifex. *PyMuPDF Documentation.*
+4. W3C (2023). *Web Content Accessibility Guidelines (WCAG) 2.2.*
+
+Kiến trúc: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Đo tốc độ: [docs/BENCHMARK.md](docs/BENCHMARK.md) · Tham khảo thiết kế: [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md).
+
+---
+
+## 6. Phụ lục kỹ thuật
+
+Cài đặt, cách dùng, cấu trúc mã nguồn và kiểm thử.
+
+### Tổng quan sản phẩm
 
 Hỏi một tài liệu PDF **theo tên mục hoặc từ khoá** và nhận lại đúng nội dung —
 văn bản, hình, khung mã, khung ghi chú — **theo đúng thứ tự trong bản gốc**, kèm
@@ -24,7 +97,7 @@ mọi câu trả lời đều là nội dung nguyên văn của tài liệu, nê
 > Phiên bản 2.0.0 là bản viết lại toàn bộ của loạt V52–V58. Những gì đã thay đổi
 > nằm trong [CHANGELOG.md](CHANGELOG.md).
 
-## Mục lục
+### Mục lục
 
 1. [Tính năng](#tính-năng)
 2. [Bắt đầu nhanh](#bắt-đầu-nhanh)
@@ -37,7 +110,7 @@ mọi câu trả lời đều là nội dung nguyên văn của tài liệu, nê
 9. [Giới hạn hiện tại](#giới-hạn-hiện-tại)
 10. [Tài liệu thêm](#tài-liệu-thêm)
 
-## Tính năng
+### Tính năng
 
 | Bạn gõ | Bạn nhận được |
 | --- | --- |
@@ -69,7 +142,7 @@ mọi câu trả lời đều là nội dung nguyên văn của tài liệu, nê
 - **Riêng tư theo phiên.** Mỗi phiên trình duyệt có thư mục tạm riêng; dữ liệu
   của phiên không hoạt động quá 24 giờ được dọn tự động.
 
-## Bắt đầu nhanh
+### Bắt đầu nhanh
 
 Cần Python 3.10 trở lên.
 
@@ -109,7 +182,7 @@ docker run --rm -p 8501:8501 khanh-ai-notebook
 
 ![Màn hình chào](docs/images/01-man-hinh-chao.jpg)
 
-## Cách dùng
+### Cách dùng
 
 1. **Tải tài liệu lên** ở thanh bên rồi nhấn *Thêm vào notebook* (tối đa 50 MB
    mỗi tệp, có thể thêm nhiều tệp và chuyển qua lại ở *Tài liệu đang đọc*).
@@ -121,7 +194,7 @@ docker run --rm -p 8501:8501 khanh-ai-notebook
 *Hiện thông tin kỹ thuật* (thanh bên) cho xem dữ liệu thô của câu trả lời khi cần
 tìm lỗi. *Xoá notebook…* xoá mọi tệp của phiên sau một bước xác nhận.
 
-## Cấu trúc dự án
+### Cấu trúc dự án
 
 ```text
 khanh-ai-notebook/
@@ -172,7 +245,7 @@ Phụ thuộc chỉ đi một chiều: `config → models → pdf → services �
 dùng tầng trước). Chi tiết và lý do của từng quyết định nằm trong
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Cấu hình
+### Cấu hình
 
 Thiết lập mặc định nằm trong [`ai_notebook/config.py`](ai_notebook/config.py).
 Bốn giá trị có thể đổi bằng biến môi trường mà không sửa mã:
@@ -193,7 +266,7 @@ Màu sắc được khai báo một lần trong `ai_notebook/ui/theme.py` (`PALE
 Streamlit, và một kiểm thử bảo đảm hai nơi luôn khớp nhau. Giới hạn kích thước
 tệp cũng phải khớp ở hai nơi: `max_upload_mb` và `server.maxUploadSize`.
 
-## Kiểm thử và chất lượng mã
+### Kiểm thử và chất lượng mã
 
 ```powershell
 python -m pip install -r requirements-dev.txt
@@ -268,7 +341,7 @@ PyMuPDF 1.24) được kiểm ở đó, trong job `minimum`.
 > $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = "1"; python -m pytest
 > ```
 
-## Hiệu năng
+### Hiệu năng
 
 Đo bằng `python scripts/benchmark.py` trên một tài liệu 200 trang dựng tự động
 (trung vị của 7 lần chạy; bảng đầy đủ ở [docs/BENCHMARK.md](docs/BENCHMARK.md)):
@@ -287,7 +360,7 @@ Số liệu phụ thuộc máy và những gì máy đang chạy cùng lúc: hai
 trên cùng một máy rảnh vẫn có thể lệch nhau khoảng 20 %. Hãy chạy lại lệnh trên
 để có con số của máy bạn.
 
-## Kho vector (tuỳ chọn)
+### Kho vector (tuỳ chọn)
 
 `ai_notebook.vectorstore.ChromaVectorStore` là lớp bọc gọn quanh ChromaDB (thêm
 đoạn văn kèm vector, tìm theo độ tương đồng, thống kê, xoá). Nó là nền cho bước
@@ -300,7 +373,7 @@ python -m pip install -r requirements-rag.txt
 
 Cần `chromadb >= 0.5` — các bản 0.4.x không chạy được với NumPy 2.
 
-## Giới hạn hiện tại
+### Giới hạn hiện tại
 
 - **PDF phải có lớp chữ.** Tệp chỉ gồm ảnh quét cần được nhận dạng chữ (OCR)
   trước; ứng dụng phát hiện và báo trường hợp này.
@@ -319,7 +392,7 @@ Cần `chromadb >= 0.5` — các bản 0.4.x không chạy được với NumPy 
   trong bản này.
 - **Bộ nhớ đệm nằm trong tiến trình**, không chia sẻ giữa nhiều máy chủ.
 
-## Tài liệu thêm
+### Tài liệu thêm
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — các tầng, luồng dữ liệu, cách đọc
   PDF, BM25, bộ nhớ đệm và các quyết định thiết kế.
