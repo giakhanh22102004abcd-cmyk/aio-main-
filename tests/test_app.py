@@ -211,8 +211,16 @@ class TestReading:
         page = _page(app)
         assert "<script>" not in page and "&lt;script&gt;" in page
 
-    def test_debug_details_are_opt_in(self, reading):
+    def test_debug_toggle_is_hidden_from_users(self, reading):
         app = _ask(reading, "1. Khái niệm")
+        assert not app.json
+        assert not [toggle for toggle in app.toggle if toggle.key == DEBUG_TOGGLE_KEY]
+
+    def test_debug_details_are_opt_in_for_developers(self, runtime_dir, monkeypatch):
+        monkeypatch.setenv("AI_NOTEBOOK_DEV", "1")
+        get_settings.cache_clear()
+        app = _checked(AppTest.from_file(APP_FILE, default_timeout=60).run())
+        app = _ask(_checked(app.button(key="nb_use_sample").click().run()), "1. Khái niệm")
         assert not app.json
         app.toggle(key=DEBUG_TOGGLE_KEY).set_value(True)
         app = _checked(app.run())
@@ -230,7 +238,9 @@ class TestReload:
     def test_reload_keeps_documents_history_and_the_open_section(self, reading):
         app = _ask(reading, "4. Giả mã")
         session_id = app.session_state["nb_session_id"]
-        assert app.query_params[SESSION_PARAM] == [session_id]  # mã phiên nằm trên đường dẫn
+        # Mã phiên nằm trên đường dẫn. AppTest của Streamlit 1.35 trả về danh sách giá
+        # trị, các bản mới trả về một chuỗi.
+        assert app.query_params[SESSION_PARAM] in (session_id, [session_id])
 
         again = _reload(session_id)
         assert again.session_state["nb_session_id"] == session_id

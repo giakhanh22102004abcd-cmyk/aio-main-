@@ -39,6 +39,9 @@ class Settings:
     reflow_paragraphs: bool = True
     #: Hiện khung "văn bản trích xuất" bên dưới câu trả lời để sao chép.
     show_copy_text: bool = False
+    #: Cho bật khung dữ liệu thô của câu trả lời (dành cho người phát triển). Tắt thì
+    #: người dùng không thấy nút này: trang chỉ chứa những gì cần để dùng.
+    developer_mode: bool = False
     #: Số gợi ý câu hỏi hiển thị bên dưới ô nhập.
     max_suggestions: int = 4
     #: Số câu hỏi gần đây được giữ trong lịch sử của một phiên.
@@ -83,4 +86,5 @@ def get_settings() -> Settings:
         pdf_zoom=_env_float("AI_NOTEBOOK_PDF_ZOOM", defaults.pdf_zoom),
         reflow_paragraphs=_env_flag("AI_NOTEBOOK_REFLOW", defaults.reflow_paragraphs),
         show_copy_text=_env_flag("AI_NOTEBOOK_SHOW_COPY_TEXT", defaults.show_copy_text),
+        developer_mode=_env_flag("AI_NOTEBOOK_DEV", defaults.developer_mode),
     )

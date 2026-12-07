@@ -47,26 +47,50 @@
     const labels = window.__nbLabels;
     if (!labels) return;
 
-    each('[data-testid="stFileUploaderDropzoneInstructions"] > div > span', (title) =>
-      setText(title, labels.title),
-    );
-    each('[data-testid="stFileUploaderDropzoneInstructions"] > div > small', (limit) =>
-      setText(limit, labels.limit),
-    );
-    each('[data-testid="stFileUploaderDropzone"] button', (button) => {
-      if (button.textContent.trim() === "Browse files") setText(button, labels.browse);
+    // Hai kiểu ô tải tệp: Streamlit 1.35 có dòng chính và dòng giới hạn (<small>);
+    // các bản mới (đã thử 1.68) chỉ còn dòng chính, nên giới hạn được ghi chung vào đó.
+    each('[data-testid="stFileUploaderDropzoneInstructions"]', (zone) => {
+      const title = zone.querySelector(":scope > div > span");
+      const limit = zone.querySelector(":scope > div > small");
+      if (limit) {
+        setText(title, labels.title);
+        setText(limit, labels.limit);
+      } else {
+        setText(title, labels.titleWithLimit);
+      }
     });
-    each('[data-testid="stFileUploaderFileErrorMessage"]', (error) => {
-      const message = error.textContent.trim();
+    each('[data-testid="stFileUploaderDropzone"] button', (button) => {
+      // 1.35: chữ nằm thẳng trong nút. Bản mới: biểu tượng + <p>Upload</p> — chỉ đổi
+      // phần chữ, để nút chữ của biểu tượng (tên biểu tượng "upload") giữ nguyên.
+      const text = button.querySelector('[data-testid="stMarkdownContainer"] p') || button;
+      if (/^(Browse files|Upload)$/.test(text.textContent.trim())) setText(text, labels.browse);
+      if (button.getAttribute("aria-label") === "Add files") {
+        button.setAttribute("aria-label", labels.add);
+        for (const span of button.querySelectorAll("span")) {
+          if (span.childElementCount === 0 && span.textContent === "add icon") setText(span, labels.add);
+        }
+      }
+    });
+    // Lỗi của từng tệp: 1.35 ghi trong stFileUploaderFileErrorMessage; bản mới ghi
+    // "Error: …" trong thẻ tệp (role="alert", hiện khi rê chuột lên thẻ).
+    each('[data-testid="stFileUploaderFileErrorMessage"], [data-testid="stFileChip"] [role="alert"]', (error) => {
+      const message = error.textContent.trim().replace(/^Error:\s*/, "");
       const rule = UPLOADER_ERRORS.find(([pattern]) => pattern.test(message));
       if (rule) setText(error, labels[rule[1]]);
     });
-    each('[data-testid="stFileUploaderFile"]', (file) => {
-      const name = file.querySelector('[data-testid="stFileUploaderFileName"]');
-      const remove = file.querySelector('[data-testid="stFileUploaderDeleteBtn"] button');
+    each('[data-testid="stFileUploaderFile"], [data-testid="stFileChip"]', (file) => {
+      const name = file.querySelector('[data-testid="stFileUploaderFileName"], [data-testid="stFileChipName"]');
+      const remove = file.querySelector(
+        '[data-testid="stFileUploaderDeleteBtn"] button, [data-testid="stFileChipDeleteBtn"] button',
+      );
       if (!name || !remove) return;
       const label = labels.remove.replace("{name}", name.textContent);
       if (remove.getAttribute("aria-label") !== label) remove.setAttribute("aria-label", label);
+    });
+    // Nút "?" cạnh một điều khiển có chú thích (bản mới ghi "Help for <tên>").
+    each('button[aria-label^="Help for "]', (button) => {
+      const label = button.getAttribute("aria-label").slice("Help for ".length);
+      button.setAttribute("aria-label", labels.help.replace("{label}", label));
     });
     each('[data-testid="stPagination"] small', (pager) => {
       const match = /^Showing page (\d+) of (\d+)$/.exec(pager.textContent.trim());

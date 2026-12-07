@@ -32,7 +32,11 @@ def labels(max_upload_mb: int) -> dict[str, str]:
     return {
         "title": "Kéo thả tệp PDF vào đây",
         "limit": f"Tối đa {max_upload_mb} MB mỗi tệp",
+        # Streamlit mới bỏ dòng giới hạn dung lượng: ghi giới hạn ngay trong dòng chính.
+        "titleWithLimit": f"Kéo thả tệp PDF vào đây · tối đa {max_upload_mb} MB mỗi tệp",
         "browse": "Chọn tệp",
+        "add": "Thêm tệp",
+        "help": "Giải thích: {label}",
         "tooLarge": f"Tệp lớn hơn giới hạn {max_upload_mb} MB.",
         "wrongType": "Chỉ nhận tệp PDF.",
         "tooSmall": "Tệp rỗng.",

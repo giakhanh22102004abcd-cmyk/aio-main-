@@ -187,7 +187,8 @@ async function welcomeScreen(prefix) {
     const browse = zone?.querySelector('button');
     return {
       instructions: document.querySelector('[data-testid="stFileUploaderDropzoneInstructions"]')?.innerText || '',
-      browse: browse?.innerText.trim(),
+      // Streamlit mới đặt biểu tượng (tên biểu tượng là chữ) cạnh chữ của nút: chỉ lấy phần chữ.
+      browse: (browse?.querySelector('[data-testid="stMarkdownContainer"]') || browse)?.innerText.trim(),
       browseHeight: browse ? Math.round(__nb.box(browse).height) : 0,
       loaderHeight: holder ? __nb.box(holder).height : -1,
       facts: [...document.querySelectorAll('.nb-facts dt')].map((dt) => dt.innerText.trim()),
@@ -197,7 +198,7 @@ async function welcomeScreen(prefix) {
       overflow: __nb.overflow(),
     };
   })()`);
-  check(`${prefix}ô tải tệp ghi tiếng Việt ngay trong trang`, /Kéo thả tệp PDF vào đây/.test(welcome.instructions) && /Tối đa \d+ MB mỗi tệp/.test(welcome.instructions), welcome.instructions);
+  check(`${prefix}ô tải tệp ghi tiếng Việt ngay trong trang`, /Kéo thả tệp PDF vào đây/.test(welcome.instructions) && /[Tt]ối đa \d+ MB mỗi tệp/.test(welcome.instructions), welcome.instructions);
   check(`${prefix}nút của ô tải tệp tên "Chọn tệp"`, welcome.browse === "Chọn tệp", welcome.browse);
   check(`${prefix}không còn chữ tiếng Anh của Streamlit`, welcome.english === null, welcome.english);
   check(`${prefix}iframe nạp i18n.js không chiếm chỗ`, welcome.loaderHeight === 0, welcome.loaderHeight);
@@ -244,21 +245,25 @@ async function desktop() {
     input.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   })()`);
-  await waitFor(`!!document.querySelector('[data-testid="stFileUploaderFileErrorMessage"]')`, "lỗi tệp sai loại");
+  // Hai kiểu: Streamlit 1.35 (stFileUploaderFile…) và bản mới (thẻ tệp stFileChip).
+  const FILE = '[data-testid="stFileUploaderFile"], [data-testid="stFileChip"]';
+  const ERROR = '[data-testid="stFileUploaderFileErrorMessage"], [data-testid="stFileChip"] [role="alert"]';
+  const REMOVE = '[data-testid="stFileUploaderDeleteBtn"] button, [data-testid="stFileChipDeleteBtn"] button';
+  await waitFor(`!!document.querySelector('${ERROR}')`, "lỗi tệp sai loại");
   await sleep(300);
   const rejected = await page(`(() => {
-    const file = document.querySelector('[data-testid="stFileUploaderFile"]');
+    const file = document.querySelector('${FILE}');
     return {
-      error: file.querySelector('[data-testid="stFileUploaderFileErrorMessage"]').innerText.trim(),
-      remove: file.querySelector('[data-testid="stFileUploaderDeleteBtn"] button')?.getAttribute('aria-label'),
+      error: file.querySelector('${ERROR}').textContent.trim(),
+      remove: file.querySelector('${REMOVE}')?.getAttribute('aria-label'),
       english: __nb.english(),
     };
   })()`);
   check('tệp sai loại: lỗi "Chỉ nhận tệp PDF."', rejected.error === "Chỉ nhận tệp PDF.", rejected.error);
   check("nút bỏ tệp có tên đọc được", rejected.remove === "Bỏ tệp ghi-chu.txt", rejected.remove);
   check("lỗi không lộ chữ tiếng Anh", rejected.english === null, rejected.english);
-  await page(`document.querySelector('[data-testid="stFileUploaderDeleteBtn"] button').click()`);
-  await waitFor(`!document.querySelector('[data-testid="stFileUploaderFile"]')`, "bỏ tệp sai loại");
+  await page(`document.querySelector('${REMOVE}').click()`);
+  await waitFor(`!document.querySelector('${FILE}')`, "bỏ tệp sai loại");
 
   // Mở bài giảng mẫu (có khung mã: kiểm tra được ảnh cắt từ PDF).
   await click("Bài giảng tìm kiếm nhị phân");

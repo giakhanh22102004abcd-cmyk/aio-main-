@@ -33,7 +33,7 @@ Nielsen Norman Group —
 | 5. Ngăn lỗi trước khi xảy ra | Tệp được thêm ngay khi thả, không có bước "bấm thêm" dễ quên; ô tải tệp chỉ nhận PDF; tệp được kiểm tra chữ ký, kích thước trước khi lưu; một tệp hỏng được báo đúng tên và không chặn các tệp còn lại | `ui/uploads.py`, `services/storage.py` |
 | 6. Nhận ra thay vì phải nhớ | Gợi ý câu hỏi và dàn ý lấy từ chính tài liệu — người dùng bấm chứ không phải nhớ tên mục | `ui/reader.py` (`_start_panel`), `ui/sidebar.py` |
 | 7. Linh hoạt cho người thạo | Nhấn Enter để gửi; tiền tố `tìm:` để ép tìm theo nội dung; hỏi tắt `mục 4`, `Hình 2` | `ui/reader.py`, `services/query.py` |
-| 8. Tối giản | Việc ít dùng (đổi tên notebook, thông tin kỹ thuật, xoá notebook) gom vào khung "Thiết lập" đóng sẵn; vùng chính chỉ có ô tìm và nội dung | `ui/sidebar.py` |
+| 8. Tối giản | Việc ít dùng (đổi tên notebook, xoá notebook) gom vào khung "Thiết lập" đóng sẵn; nút xem dữ liệu thô chỉ có khi bật `AI_NOTEBOOK_DEV`; vùng chính chỉ có ô tìm và nội dung | `ui/sidebar.py` |
 | 9. Giúp nhận ra và sửa lỗi | Không có mục khớp → nói rõ, kèm các đoạn có nội dung khớp hoặc các mục gần giống để bấm; PDF chỉ gồm ảnh quét → hướng dẫn chạy OCR | `services/query.py` |
 | 10. Trợ giúp | Ba bước ở màn hình chào; bảng "Các cách hỏi" (gõ gì → được gì) ngay dưới ô tìm trước câu hỏi đầu tiên; chữ gợi ý trong ô | `ui/reader.py` (`TIPS`) |
 

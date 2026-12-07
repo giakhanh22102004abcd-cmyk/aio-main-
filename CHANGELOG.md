@@ -53,6 +53,11 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
   liệu một lúc. Khi không tìm thấy, ứng dụng nhắc gõ ngắn hơn (tên mục hoặc 2–3
   từ khoá): tự dùng thử cho thấy câu hỏi kiểu “được nghỉ phép bao nhiêu ngày”
   không ra kết quả.
+- Nút “Hiện thông tin kỹ thuật” không còn hiện cho người dùng; chỉ có khi chạy
+  với `AI_NOTEBOOK_DEV=1`.
+- Chạy được với Streamlit mới (đã thử 1.68): ô tải tệp của bản mới đổi cấu trúc
+  (nút “Upload”, thẻ tệp, lỗi “Error: …” trong thẻ), `i18n.js` nay Việt hoá cả
+  hai kiểu; một kiểm thử đọc mã phiên trên đường dẫn nhận cả chuỗi lẫn danh sách.
 
 ### Thay đổi
 
@@ -74,7 +79,7 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
 - Nút **"Mục trước" / "Mục tiếp"** cuối mỗi mục để đọc liền một mạch.
 - Ca kiểm thử cho giao diện: bảng màu, hàng nút gợi ý, xác định mục đang đọc,
   tải tệp, nút mục trước/tiếp, dòng nguồn, tải lại trang, sổ tay mẫu. Tổng hiện
-  nay: 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 %.
+  nay: 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 %.
 - Ảnh chụp màn hình mới trong README và `docs/DESIGN_REFERENCES.md`.
 
 ## 2.0.0 — 2026-12-04

@@ -86,7 +86,9 @@ def test_streamlit_english_is_translated_in_the_page_not_hidden_by_css():
     for original in ("Browse files", "files are not allowed", "File must be", "Press Enter to "):
         assert original in code
     # Mọi nhãn mà mã dùng đều được khai báo.
-    used = set(re.findall(r"labels\.(\w+)", code)) | set(re.findall(r'"(\w+)"\],', code))
+    # Nhãn của luật đổi lỗi có dạng [/mẫu/, "khoá"].
+    used = set(re.findall(r"labels\.(\w+)", code)) | set(re.findall(r'/, "(\w+)"\],', code))
+    assert {"tooLarge", "wrongType", "failed"} <= used
     assert used <= set(payload["labels"])
 
 

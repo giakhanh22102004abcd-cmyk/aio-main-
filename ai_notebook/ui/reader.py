@@ -105,7 +105,7 @@ def render(
         current,
         settings,
         on_suggestion=state.ask,
-        show_debug=state.show_debug,
+        show_debug=settings.developer_mode and state.show_debug,
     )
     if current.answer.section is not None:
         _pager(state, outline, current.answer.section)

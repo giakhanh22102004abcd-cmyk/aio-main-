@@ -43,7 +43,7 @@ def render(
             if outline is not None:
                 _outline_section(state, outline)
         _history_section(state)
-        _settings_section(state, storage)
+        _settings_section(state, storage, settings)
         _footer(settings)
 
 
@@ -135,15 +135,18 @@ def _history_section(state: NotebookState) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _settings_section(state: NotebookState, storage: NotebookStorage) -> None:
+def _settings_section(state: NotebookState, storage: NotebookStorage, settings: Settings) -> None:
     # Khung tự mở khi đang chờ xác nhận xoá, để nút "Xoá hết"/"Giữ lại" không bị giấu.
     with st.expander("Thiết lập", expanded=state.confirming_reset):
         st.text_input("Tên notebook", key=NOTEBOOK_NAME_KEY, max_chars=60)
-        st.toggle(
-            "Hiện thông tin kỹ thuật",
-            key=DEBUG_TOGGLE_KEY,
-            help="Hiện dữ liệu thô của câu trả lời: vùng mục tìm được, các khối và tên tệp ảnh.",
-        )
+        # Dữ liệu thô chỉ có ích cho người phát triển: người dùng không thấy nút này
+        # trừ khi máy chủ bật AI_NOTEBOOK_DEV.
+        if settings.developer_mode:
+            st.toggle(
+                "Hiện thông tin kỹ thuật",
+                key=DEBUG_TOGGLE_KEY,
+                help="Hiện dữ liệu thô của câu trả lời: vùng mục tìm được, các khối và tên tệp ảnh.",
+            )
 
         if not state.sources:
             return

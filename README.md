@@ -6,7 +6,7 @@
 
 [Bài viết đầy đủ trên Notion](https://www.notion.so/42dadf769ce0812ebdd7cdb391ffc5a1) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
 
-| **25/26** | **~4 ms** | **493** | **0** |
+| **25/26** | **~4 ms** | **494** | **0** |
 |:---:|:---:|:---:|:---:|
 | câu hỏi theo tên mục mở đúng mục | tìm kiếm, tài liệu 200 trang | ca kiểm thử, độ phủ 96,5 % | lời gọi mô hình ngôn ngữ |
 
@@ -63,7 +63,7 @@ Gõ:  nghỉ thai sản   →  Không tìm thấy (sổ tay mẫu không có quy
 | Câu hỏi không có trong tài liệu (7 câu) | 6/7 câu được báo đúng là không có; 1 câu vẫn nhận 2 đoạn chỉ trùng từ |
 | Tìm theo nội dung, các lần sau | 0,8 ms (2 trang) · 4 ms (200 trang) |
 | Mở tài liệu 200 trang | khoảng 1 giây |
-| Kiểm thử | 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 % |
+| Kiểm thử | 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 % |
 | Giao diện trên Chrome thật | 43 điều kiểm tra ở bề ngang máy tính và điện thoại cảm ứng, chạy trong CI |
 | CI | Lint; kiểm thử trên Linux và Windows, Python 3.10 và 3.12; phiên bản thấp nhất; giao diện trên Chrome với Streamlit thấp nhất và mới nhất; Docker health check |
 
@@ -243,9 +243,10 @@ nhân viên (công ty hư cấu)** hoặc **Bài giảng tìm kiếm nhị phân
 đường dẫn trong 24 giờ thì notebook vẫn còn. Ai có đường dẫn này cũng mở được
 notebook đó, nên đừng gửi nó cho người không được xem tài liệu.
 
-Khung *Thiết lập* ở cuối thanh bên gom các việc ít dùng: đổi tên notebook, *Hiện
-thông tin kỹ thuật* (dữ liệu thô của câu trả lời, khi cần tìm lỗi) và *Xoá
-notebook…* (xoá mọi tệp của phiên sau một bước xác nhận).
+Khung *Thiết lập* ở cuối thanh bên gom các việc ít dùng: đổi tên notebook và *Xoá
+notebook…* (xoá mọi tệp của phiên sau một bước xác nhận). Khi chạy với
+`AI_NOTEBOOK_DEV=1`, khung này có thêm nút *Hiện thông tin kỹ thuật* (dữ liệu thô
+của câu trả lời, để tìm lỗi); người dùng bình thường không thấy nút này.
 
 ### Cấu trúc dự án
 
@@ -314,6 +315,7 @@ Bốn giá trị có thể đổi bằng biến môi trường mà không sửa 
 | `AI_NOTEBOOK_PDF_ZOOM` | `2.0` | Độ phóng khi cắt ảnh (2.0 = 144 dpi) |
 | `AI_NOTEBOOK_REFLOW` | `true` | Nối các dòng bị ngắt mềm thành đoạn văn |
 | `AI_NOTEBOOK_SHOW_COPY_TEXT` | `false` | Hiện khung văn bản trích xuất của cả mục |
+| `AI_NOTEBOOK_DEV` | `false` | Chế độ người phát triển: thêm nút xem dữ liệu thô của câu trả lời |
 
 ```powershell
 $env:AI_NOTEBOOK_RUNTIME_DIR = "D:\du-lieu-tam"; .\.venv\Scripts\python.exe -m streamlit run app.py
@@ -347,7 +349,7 @@ PowerShell chặn chạy script, dùng
 `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1` như ở phần
 [Bắt đầu nhanh](#bắt-đầu-nhanh).
 
-Bộ kiểm thử có 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
+Bộ kiểm thử có 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
 
 - **Đơn vị** — xử lý chuỗi, nhận diện tiêu đề, phân loại khối, BM25, dựng HTML,
   trạng thái phiên, độ tương phản màu theo WCAG.
