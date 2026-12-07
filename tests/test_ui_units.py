@@ -6,8 +6,18 @@ from __future__ import annotations
 import pytest
 
 from ai_notebook.config import PROJECT_ROOT, Settings
-from ai_notebook.models import Answer, AnswerKind, SearchHit, TextBlock, TocEntry
-from ai_notebook.ui import components, theme
+from ai_notebook.models import (
+    Answer,
+    AnswerKind,
+    Heading,
+    SearchHit,
+    SectionContent,
+    SectionRange,
+    TextBlock,
+    TocEntry,
+)
+from ai_notebook.services import UploadError
+from ai_notebook.ui import components, theme, uploads
 from ai_notebook.ui.compat import stretch
 from ai_notebook.ui.state import QUERY_INPUT_KEY, Exchange, NotebookState, Source
 
@@ -25,9 +35,15 @@ TEXT_PAIRS = [
     ("accent", "background"),
     ("accent", "surface"),
     ("accent", "accent_soft"),
-    ("text", "accent_soft"),  # từ khớp được tô sáng trong kết quả tìm kiếm
+    ("text", "accent_soft"),  # dòng đang chọn ở thanh bên
+    ("muted", "accent_soft"),
+    ("text", "surface_strong"),  # dòng đang rê chuột
+    ("text", "mark"),  # từ khớp được tô dạ quang trong kết quả tìm kiếm
     ("on_accent", "accent"),
+    ("on_accent", "danger"),  # nút "Xoá hết"
 ]
+
+AA_NON_TEXT = 3.0  # WCAG 2.2, tiêu chí 1.4.11: viền ô nhập, vùng thả tệp
 
 
 def test_contrast_ratio_reference_values():
@@ -40,6 +56,19 @@ def test_contrast_ratio_reference_values():
 def test_text_colors_meet_wcag_aa(foreground, background):
     ratio = theme.contrast_ratio(theme.PALETTE[foreground], theme.PALETTE[background])
     assert ratio >= AA_NORMAL_TEXT, f"{foreground} trên {background}: {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("background", ["background", "surface"])
+def test_control_borders_are_visible(background):
+    ratio = theme.contrast_ratio(theme.PALETTE["control"], theme.PALETTE[background])
+    assert ratio >= AA_NON_TEXT, f"control trên {background}: {ratio:.2f}:1"
+
+
+def test_stylesheet_translates_the_upload_box():
+    css = theme.stylesheet()
+    assert '--nb-upload-title:"Kéo thả tệp PDF vào đây";' in css
+    assert f'--nb-upload-limit:"Tối đa {Settings().max_upload_mb} MB mỗi tệp";' in css
+    assert "var(--nb-upload-button)" in css
 
 
 def test_streamlit_theme_matches_the_palette():
@@ -163,6 +192,89 @@ def test_meta_line():
 @pytest.mark.parametrize(("first", "last", "label"), [(3, 3, "trang 3"), (1, 2, "trang 1–2")])
 def test_page_span_label(first, last, label):
     assert components.page_span_label(first, last) == label
+
+
+def test_document_header_is_the_page_heading():
+    markup = components.doc_header_html("<a>.pdf", components.outline_summary(2, 6, 0))
+    assert '<div class="nb-title" role="heading" aria-level="1">&lt;a&gt;.pdf</div>' in markup
+    assert '<div class="nb-doc-meta">2 trang · 6 mục</div>' in markup
+
+
+def test_outline_summary_mentions_figures_only_when_there_are_some():
+    assert components.outline_summary(10, 3, 0) == ["10 trang", "3 mục"]
+    assert components.outline_summary(10, 3, 2) == ["10 trang", "3 mục", "2 hình"]
+
+
+def test_document_header_without_details_has_no_empty_line():
+    assert "nb-doc-meta" not in components.doc_header_html("a.pdf", ["", ""])
+
+
+def test_side_title_with_count_and_icon():
+    markup = components.side_title_html("Dàn ý", "6 mục", "list")
+    assert '<span class="nb-side-count">6 mục</span>' in markup
+    assert markup.count("<svg") == 1 and 'aria-hidden="true"' in markup
+    assert "nb-side-count" not in components.side_title_html("Tài liệu")
+
+
+def test_icons_are_decorative():
+    for name in ("notebook", "file", "list", "clock"):
+        markup = components.icon_html(name)
+        assert markup.startswith('<svg class="nb-icon"') and 'aria-hidden="true"' in markup
+    with pytest.raises(KeyError):
+        components.icon_html("không-có")
+
+
+def test_marker_is_invisible_to_screen_readers():
+    assert components.marker_html("pager") == '<span class="nb-marker nb-marker-pager" aria-hidden="true"></span>'
+
+
+def test_tips_escape_and_pair_each_example():
+    markup = components.tips_html([("<b>", "x"), ("Hình 2", "xem hình")])
+    assert markup.count("<li>") == 2 and "<b>" not in markup
+    assert '<span class="nb-key">Hình 2</span><span class="nb-key-result">xem hình</span>' in markup
+
+
+class TestChipRows:
+    def test_short_labels_share_a_row(self):
+        assert components.chip_rows(["một", "hai", "ba"], budget=30) == [["một", "hai", "ba"]]
+
+    def test_rows_break_when_the_budget_runs_out(self):
+        labels = ["x" * 10, "y" * 10, "z" * 10]  # mỗi nhãn rộng 15 đơn vị
+        assert components.chip_rows(labels, budget=30) == [["x" * 10, "y" * 10], ["z" * 10]]
+
+    def test_a_label_wider_than_the_budget_gets_its_own_row(self):
+        assert components.chip_rows(["a" * 50, "b"], budget=20) == [["a" * 50], ["b"]]
+
+    def test_order_is_kept_and_nothing_is_lost(self):
+        labels = [f"{index}. Mục số {index}" for index in range(1, 9)]
+        rows = components.chip_rows(labels)
+        assert [label for row in rows for label in row] == labels
+        assert all(sum(map(components.chip_width, row)) <= components.CHIP_ROW_BUDGET for row in rows)
+
+    def test_no_labels_no_rows(self):
+        assert components.chip_rows([]) == []
+
+
+class TestSectionPosition:
+    HEADINGS = [
+        Heading("1", "1. Mở đầu", page_index=0, y0=10),
+        Heading("2", "2. Cài đặt", page_index=1, y0=10),
+        Heading("3", "1. Mở đầu", page_index=4, y0=10),  # chương sau có mục trùng tên
+    ]
+
+    @staticmethod
+    def _content(title: str, start_page: int) -> SectionContent:
+        return SectionContent(title=title, range=SectionRange(title, "", start_page, 0.0, start_page))
+
+    def test_name_and_page_pick_the_right_duplicate(self):
+        assert components.section_position(self.HEADINGS, self._content("1. Mở đầu", 4)) == 2
+        assert components.section_position(self.HEADINGS, self._content("1. Mở đầu", 0)) == 0
+
+    def test_falls_back_to_the_name_alone(self):
+        assert components.section_position(self.HEADINGS, self._content("2. Cài đặt", 3)) == 1
+
+    def test_unknown_section(self):
+        assert components.section_position(self.HEADINGS, self._content("9. Khác", 0)) is None
 
 
 def test_stretch_matches_the_installed_streamlit():
@@ -309,3 +421,55 @@ class TestSearchResults:
         markup = components.hit_group_html("<b>x</b>", hits)
         assert "<script>" not in markup and "<b>" not in markup
         assert "&lt;<mark>script</mark>&gt;" in markup
+
+
+# --------------------------------------------------------------------------- #
+# Tải tệp lên
+# --------------------------------------------------------------------------- #
+
+
+class _Upload:
+    def __init__(self, name: str, data: bytes = b"%PDF-1.4") -> None:
+        self.name, self._data = name, data
+
+    def getvalue(self) -> bytes:
+        return self._data
+
+
+class _Storage:
+    """Kho giả: "hong.pdf" là tệp không hợp lệ, "day.pdf" là ổ đĩa đầy."""
+
+    def save_upload(self, filename: str, data: bytes):
+        if filename == "hong.pdf":
+            raise UploadError("“hong.pdf” không phải tệp PDF hợp lệ.")
+        if filename == "day.pdf":
+            raise OSError("disk full")
+        return PROJECT_ROOT / "runtime" / filename
+
+
+class TestUploads:
+    def test_valid_files_are_added_at_once_and_the_box_is_emptied(self):
+        state = NotebookState({})
+        uploader_key = state.uploader_key
+        uploads.add_uploads(state, _Storage(), [_Upload("a.pdf"), _Upload("b.pdf")])
+        assert [source.name for source in state.sources] == ["a.pdf", "b.pdf"]
+        assert state.active_source.name == "b.pdf"
+        assert [(flash.level, flash.text) for flash in state.take_flashes()] == [
+            ("success", "Đã thêm 2 tài liệu vào notebook.")
+        ]
+        assert state.uploader_key != uploader_key
+
+    def test_bad_files_are_reported_and_the_rest_still_added(self):
+        state = NotebookState({})
+        uploads.add_uploads(state, _Storage(), [_Upload("hong.pdf"), _Upload("day.pdf"), _Upload("c.pdf")])
+        assert [source.name for source in state.sources] == ["c.pdf"]
+        assert [(flash.level, flash.text) for flash in state.take_flashes()] == [
+            ("error", "“hong.pdf” không phải tệp PDF hợp lệ."),
+            ("error", "Không lưu được “day.pdf”. Hãy thử lại."),
+            ("success", "Đã thêm 1 tài liệu vào notebook."),
+        ]
+
+    def test_nothing_uploaded_says_nothing(self):
+        state = NotebookState({})
+        uploads.add_uploads(state, _Storage(), [])
+        assert state.sources == [] and state.take_flashes() == []

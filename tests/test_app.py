@@ -100,7 +100,7 @@ class TestReading:
         assert 'aria-level="2">4. Giả mã</div>' in page
         assert len(_images(app)) == 1
         # Khung mã là ảnh; phần văn bản thay thế phải có để đọc bằng trình đọc màn hình và để sao chép.
-        assert [expander.label for expander in app.expander] == ["Sao chép mã (dạng văn bản)"]
+        assert [expander.label for expander in app.main.expander] == ["Sao chép mã (dạng văn bản)"]
         assert app.code[0].value.startswith("1. Gán left = 0, right = n - 1")
 
     def test_answer_replaces_the_suggestions_and_enters_history(self, reading):
@@ -124,6 +124,26 @@ class TestReading:
         assert "5. Cài đặt Python (vòng lặp)" in page
         assert "Trang 2" in page  # mục này vắt sang trang sau
         assert len(_images(app)) == 2
+
+    def test_section_has_previous_and_next_buttons(self, reading):
+        app = _checked(reading.button(key="nb_outline_0").click().run())
+        assert _keys(app, "nb_prev") == []  # mục đầu tiên: không có mục trước
+        assert app.button(key="nb_next").label == plain_label("Mục tiếp: 2. Điều kiện áp dụng")
+
+        app = _checked(app.button(key="nb_next").click().run())
+        assert 'aria-level="2">2. Điều kiện áp dụng</div>' in _page(app)
+        assert app.button(key="nb_prev").label == plain_label("Mục trước: 1. Khái niệm")
+        assert app.text_input(key=QUERY_INPUT_KEY).value == "2. Điều kiện áp dụng"
+
+    def test_outline_marks_the_section_being_read(self, reading):
+        def marked(app):
+            return [key for key in _keys(app, "nb_outline_") if app.button(key=key).proto.type == "primary"]
+
+        assert marked(reading) == []
+        app = _checked(reading.button(key="nb_outline_3").click().run())
+        assert marked(app) == ["nb_outline_3"]
+        app = _ask(app, "mảng đã sắp xếp")  # kết quả tìm kiếm không phải một mục
+        assert marked(app) == []
 
     def test_table_of_contents_falls_back_to_an_outline(self, reading):
         app = _ask(reading, "Mục lục")

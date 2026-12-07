@@ -22,6 +22,7 @@ from ..models import (
     Answer,
     AnswerKind,
     Figure,
+    Heading,
     ImageBlock,
     SearchHit,
     SectionContent,
@@ -38,6 +39,22 @@ _LABEL_ENDINGS = (":", ".", ";", ",")
 
 #: Các dấu câu ASCII mà Markdown gán ý nghĩa; thoát bằng dấu gạch chéo ngược là hợp lệ với mọi dấu.
 _MARKDOWN_PUNCTUATION = re.compile(r"([\\`*_{}\[\]<>()#+\-.!|~$:&])")
+
+#: Biểu tượng nét mảnh, cùng một độ dày nét (vẽ trong khung 24 × 24, theo kiểu của bộ Lucide).
+_ICON_PATHS = {
+    "notebook": '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5.5A1.5 1.5 0 0 1 4 19.5z"/>'
+    '<path d="M8 3v18"/><path d="M11.5 8H16"/><path d="M11.5 12H16"/>',
+    "file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
+    '<path d="M9 13h6"/><path d="M9 17h4"/>',
+    "list": '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/>'
+    '<path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+}
+
+#: Số "đơn vị" (≈ một ký tự) mà một hàng nút gợi ý chứa được ở bề ngang vùng đọc.
+CHIP_ROW_BUDGET = 84
+#: Phần đệm hai bên của một nút gợi ý, tính bằng đơn vị như trên.
+CHIP_PADDING = 5
 
 
 # --------------------------------------------------------------------------- #
@@ -122,6 +139,101 @@ def prose_html(blocks: Sequence[TextBlock]) -> str:
 
     close_list()
     return f'<div class="nb-prose">{"".join(parts)}</div>'
+
+
+def icon_html(name: str) -> str:
+    """Một biểu tượng SVG trang trí (ẩn với trình đọc màn hình)."""
+    return (
+        '<svg class="nb-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
+        'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f"{_ICON_PATHS[name]}</svg>"
+    )
+
+
+def brand_html(name: str) -> str:
+    return f'<div class="nb-brand"><span class="nb-brand-mark">{icon_html("notebook")}</span>{escape(name)}</div>'
+
+
+def side_title_html(text: str, meta: str = "", icon: str = "") -> str:
+    """Tiêu đề một nhóm ở thanh bên, kèm số đếm (nếu có) canh phải."""
+    glyph = icon_html(icon) if icon else ""
+    count = f'<span class="nb-side-count">{escape(meta)}</span>' if meta else ""
+    return f'<div class="nb-side-title"><span class="nb-side-name">{glyph}{escape(text)}</span>{count}</div>'
+
+
+def doc_header_html(name: str, details: Iterable[str]) -> str:
+    """Tên tài liệu đang đọc (tiêu đề cấp 1) và một dòng tóm tắt: số trang, số mục, số hình."""
+    summary = " · ".join(escape(detail) for detail in details if detail)
+    meta = f'<div class="nb-doc-meta">{summary}</div>' if summary else ""
+    return (
+        '<div class="nb-doc-header">'
+        f'<div class="nb-title" role="heading" aria-level="1">{escape(name)}</div>{meta}'
+        "</div>"
+    )
+
+
+def outline_summary(page_count: int, headings: int, figures: int) -> list[str]:
+    summary = [f"{page_count} trang", f"{headings} mục"]
+    if figures:
+        summary.append(f"{figures} hình")
+    return summary
+
+
+def section_label_html(text: str) -> str:
+    return f'<div class="nb-section-label">{escape(text)}</div>'
+
+
+def marker_html(name: str) -> str:
+    """Phần tử rỗng, vô hình, đánh dấu khối Streamlit đứng ngay sau nó để CSS định kiểu khối đó."""
+    return f'<span class="nb-marker nb-marker-{name}" aria-hidden="true"></span>'
+
+
+def chip_rows(labels: Sequence[str], budget: int = CHIP_ROW_BUDGET) -> list[list[str]]:
+    """Xếp các nhãn thành hàng, mỗi hàng không quá ``budget`` đơn vị bề ngang.
+
+    Nút gợi ý rộng vừa đủ chữ của nó (như các thẻ), thay vì chia đều cột: một hàng
+    là ``st.columns`` với bề rộng tỉ lệ theo độ dài nhãn, phần thừa để trống bên phải.
+    """
+    rows: list[list[str]] = []
+    used = budget
+    for label in labels:
+        width = chip_width(label)
+        if rows and used + width <= budget:
+            rows[-1].append(label)
+            used += width
+        else:
+            rows.append([label])
+            used = width
+    return rows
+
+
+def chip_width(label: str) -> int:
+    return len(label) + CHIP_PADDING
+
+
+def section_position(headings: Sequence[Heading], content: SectionContent) -> int | None:
+    """Vị trí của mục đang xem trong dàn ý, hoặc ``None`` nếu không xác định được.
+
+    Ưu tiên tiêu đề trùng cả tên lẫn trang bắt đầu (tài liệu có thể có hai mục cùng
+    tên ở hai chương), sau đó mới đến tiêu đề chỉ trùng tên.
+    """
+    exact = [
+        index
+        for index, heading in enumerate(headings)
+        if heading.title == content.title and heading.page_index == content.range.start_page
+    ]
+    if exact:
+        return exact[0]
+    return next((index for index, heading in enumerate(headings) if heading.title == content.title), None)
+
+
+def tips_html(examples: Sequence[tuple[str, str]]) -> str:
+    """Bảng "gõ gì → được gì" ngắn, để người dùng biết các cách hỏi mà không phải mở trợ giúp."""
+    rows = "".join(
+        f'<li><span class="nb-key">{escape(typed)}</span><span class="nb-key-result">{escape(result)}</span></li>'
+        for typed, result in examples
+    )
+    return f'<ul class="nb-tips">{rows}</ul>'
 
 
 def page_marker_html(page: int) -> str:
@@ -318,24 +430,29 @@ def _render_hits(hits: Sequence[SearchHit], on_open: Callable[[str], None]) -> N
 def _render_suggestions(answer: Answer, on_suggestion: Callable[[str], None]) -> None:
     if not answer.suggestions:
         return
-    render_html('<div class="nb-label">Có thể bạn muốn xem</div>')
-    render_buttons(answer.suggestions, on_suggestion, key_prefix="nb_alt")
+    render_html(section_label_html("Có thể bạn muốn xem"))
+    render_chips(answer.suggestions, on_suggestion, key_prefix="nb_alt")
 
 
-def render_buttons(
+def render_chips(
     labels: Sequence[str],
     on_click: Callable[[str], None],
     *,
     key_prefix: str,
-    columns: int = 2,
 ) -> None:
-    """Lưới nút bấm; mỗi nút gọi ``on_click(nhãn)``."""
-    slots = st.columns(columns)
-    for index, label in enumerate(labels):
-        slots[index % columns].button(
-            plain_label(label),
-            key=f"{key_prefix}_{index}",
-            on_click=on_click,
-            args=(label,),
-            **stretch(st.button),
-        )
+    """Các nút gợi ý dạng thẻ, rộng vừa chữ; mỗi nút gọi ``on_click(nhãn)``."""
+    index = 0
+    for row in chip_rows(labels):
+        widths = [chip_width(label) for label in row]
+        spare = CHIP_ROW_BUDGET - sum(widths)
+        render_html(marker_html("chips"))
+        slots = st.columns([*widths, spare] if spare > 0 else widths, gap="small")
+        for slot, label in zip(slots, row, strict=False):  # cột cuối có thể là khoảng trống
+            slot.button(
+                plain_label(label),
+                key=f"{key_prefix}_{index}",
+                on_click=on_click,
+                args=(label,),
+                **stretch(st.button),
+            )
+            index += 1

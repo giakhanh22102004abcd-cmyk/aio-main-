@@ -3,100 +3,312 @@
 
    • Biến --nb-* do theme.py sinh ra từ PALETTE (một nguồn duy nhất cho màu).
    • Lớp .nb-* thuộc về ứng dụng (HTML do components.py tạo ra).
-   • Bộ chọn [data-testid] / .st* chỉnh các thành phần gốc của Streamlit; chỉ
-     dùng những tên ổn định qua các phiên bản 1.35 → nay.
+   • Bộ chọn [data-testid] / .st* chỉnh các thành phần gốc của Streamlit. Mỗi
+     chỗ ghi cả tên của Streamlit 1.35 lẫn tên ở bản mới hơn khi hai tên khác
+     nhau: "element-container" / "stElementContainer", "column" / "stColumn",
+     ".main" / "[data-testid=stMain]".
+   • .nb-marker-* là phần tử rỗng do components.marker_html() đặt ngay trước một
+     khối Streamlit (hàng nút gợi ý, nút mục trước/tiếp) để định kiểu riêng khối đó.
 
-   Thang cỡ chữ (rem): 0.8125 · 0.875 · 1 · 1.0625 (thân bài) · 1.125 · 1.5 · 2
-   Thang khoảng cách (rem): 0.25 · 0.5 · 0.75 · 1 · 1.5 · 2
+   Thang cỡ chữ (rem): 0.8125 · 0.875 · 0.9375 · 1 · 1.0625 (thân bài) · 1.25 · 1.5 · 1.875 · 2.25
+   Thang khoảng cách (rem): 0.25 · 0.5 · 0.75 · 1 · 1.5 · 2 · 3
+   Bo góc: 8px (dòng danh sách, nhãn) · 10px (nút, ô nhập) · 12px (thẻ, vùng thả tệp)
+   Chuyển động: 150 ms cho đổi màu khi rê chuột, nút lún 1px khi bấm — chỉ để báo trạng thái.
    ========================================================================== */
 
 /* ---- Nền tảng ------------------------------------------------------------
-   Phông chữ: dùng phông của chủ đề Streamlit (Source Sans, đủ dấu tiếng Việt,
-   phục vụ từ chính máy chủ ứng dụng) để chữ của ứng dụng và của các nút, ô nhập
-   là một.
+   Phông chữ: phông của chủ đề Streamlit (Source Sans, đủ dấu tiếng Việt, phục
+   vụ từ chính máy chủ ứng dụng) để chữ của ứng dụng và của nút, ô nhập là một.
 
    Độ ưu tiên: Streamlit định kiểu p, li, ol… bên trong khối Markdown bằng bộ
-   chọn "lớp + thẻ". Các quy tắc dưới đây cho những thẻ đó đều mở đầu bằng
-   ".stApp" để luôn thắng, không phụ thuộc thứ tự nạp CSS. */
+   chọn "lớp + thẻ". Các quy tắc cho những thẻ đó đều mở đầu bằng ".stApp" để
+   luôn thắng, không phụ thuộc thứ tự nạp CSS. */
+
+.stApp {
+  color: var(--nb-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Vùng bôi đen mang màu bút dạ quang, con trỏ nhập mang màu nhấn. */
+.stApp ::selection {
+  background: var(--nb-mark);
+  color: var(--nb-text);
+}
+.stApp input,
+.stApp textarea {
+  caret-color: var(--nb-accent);
+}
+
+/* Thanh cuộn mảnh, cùng tông với đường kẻ. */
+.stApp * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nb-border) transparent;
+}
+.stApp ::-webkit-scrollbar { width: 10px; height: 10px; }
+.stApp ::-webkit-scrollbar-thumb {
+  background: var(--nb-border);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.stApp ::-webkit-scrollbar-thumb:hover { background-color: var(--nb-control); }
+
+/* Dải màu cầu vồng trên đầu trang của Streamlit không thuộc về giao diện này. */
+[data-testid="stDecoration"] {
+  display: none;
+}
 
 /* Vùng đọc là <section class="main"> (Streamlit ≤ 1.38) hoặc [data-testid="stMain"] (mới hơn). */
 .main .block-container,
 [data-testid="stMain"] .block-container {
   max-width: 48rem;            /* đủ cho ảnh khung mã rộng ~685px, không kéo dài dòng chữ */
-  padding-top: 3rem;
-  padding-bottom: 5rem;
+  padding-top: 3.5rem;
+  padding-bottom: 6rem;
 }
 
 /* Vòng focus rõ ràng cho người dùng bàn phím (WCAG 2.4.7). */
 .stApp button:focus-visible,
-.stApp input:focus-visible,
-.stApp [role="radio"]:focus-visible {
+.stApp summary:focus-visible,
+.stApp [role="radio"]:focus-visible,
+.stApp [role="button"]:focus-visible {
   outline: 3px solid var(--nb-accent);
   outline-offset: 2px;
 }
 
-/* ---- Đầu trang ----------------------------------------------------------- */
+/* ---- Ô nhập ---------------------------------------------------------------
+   Nền trắng, viền đạt tương phản 3:1 (WCAG 1.4.11) để nhận ra ngay đâu là chỗ
+   gõ; khi đang gõ, viền dày lên bằng màu nhấn thay cho vòng focus. */
 
-.nb-header {
-  margin-bottom: 1.5rem;
+.stApp [data-baseweb="input"] {
+  background: var(--nb-background);
+  border: 1px solid var(--nb-control);
+  border-radius: 10px;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-.nb-eyebrow {
-  font-size: 0.8125rem;
+.stApp [data-baseweb="input"] > div,
+.stApp [data-baseweb="input"] input {
+  background: transparent;
+}
+.stApp [data-baseweb="input"]:hover {
+  border-color: var(--nb-text);
+}
+.stApp [data-baseweb="input"]:focus-within {
+  border-color: var(--nb-accent);
+  box-shadow: 0 0 0 1px var(--nb-accent);
+}
+.stApp [data-baseweb="input"] input {
+  font-size: 1rem;
+  color: var(--nb-text);
+}
+.stApp [data-baseweb="input"] input::placeholder {
+  color: var(--nb-muted);
+  opacity: 1;
+}
+
+/* Nhãn của ô nhập, công tắc, ô tải tệp: chữ đậm vừa, cùng màu chữ chính. */
+.stApp [data-testid="stWidgetLabel"] p {
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--nb-text);
+}
+
+/* ---- Nút ------------------------------------------------------------------
+   Một bộ nút cho cả ứng dụng: chính (nền màu nhấn) và phụ (nền trắng, viền).
+   Nút lún xuống 1px khi bấm để tay cảm nhận được cú bấm. */
+
+.stApp .stButton > button,
+.stApp [data-testid="stFormSubmitButton"] > button {
+  min-height: 2.75rem;         /* vùng bấm 44px — trên mức tối thiểu 24px của WCAG 2.5.8 */
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out,
+    transform 80ms ease-out;
+}
+.stApp .stButton > button:active,
+.stApp [data-testid="stFormSubmitButton"] > button:active {
+  transform: translateY(1px);
+}
+.stApp .stButton > button p,
+.stApp [data-testid="stFormSubmitButton"] > button p {
+  font-size: 0.9375rem;
+  font-weight: inherit;
+}
+.stApp button[kind^="primary"] {
+  background: var(--nb-accent);
+  border: 1px solid var(--nb-accent);
+  color: var(--nb-on-accent);
+}
+.stApp button[kind^="primary"]:hover {
+  background: color-mix(in srgb, var(--nb-accent) 84%, #000);
+  border-color: color-mix(in srgb, var(--nb-accent) 84%, #000);
+  color: var(--nb-on-accent);
+}
+.stApp button[kind^="secondary"] {
+  background: var(--nb-background);
+  border: 1px solid var(--nb-border);
+  color: var(--nb-text);
+}
+.stApp button[kind^="secondary"]:hover {
+  background: var(--nb-accent-soft);
+  border-color: var(--nb-accent);
   color: var(--nb-accent);
-  margin-bottom: 0.25rem;
+}
+.stApp button:disabled,
+.stApp button:disabled:hover {
+  background: var(--nb-surface);
+  border-color: var(--nb-border);
+  color: var(--nb-muted);
+  transform: none;
+}
+
+/* ---- Ô tải tệp ------------------------------------------------------------
+   Vùng thả tệp viền nét đứt — kiểu quen thuộc của mọi ứng dụng tải tệp. Chữ
+   tiếng Anh của Streamlit được thay bằng nhãn tiếng Việt khai báo trong theme.py. */
+
+.stApp [data-testid="stFileUploaderDropzone"] {
+  background: var(--nb-background);
+  border: 1.5px dashed var(--nb-control);
+  border-radius: 12px;
+  padding: 1.25rem 1.25rem;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+.stApp [data-testid="stFileUploaderDropzone"]:hover,
+.stApp [data-testid="stFileUploaderDropzone"]:focus-visible {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+}
+[data-testid="stFileUploaderDropzoneInstructions"] > span {
+  color: var(--nb-accent);
+}
+[data-testid="stFileUploaderDropzoneInstructions"] > div > span,
+[data-testid="stFileUploaderDropzoneInstructions"] > div > small {
+  display: none;
+}
+[data-testid="stFileUploaderDropzoneInstructions"] > div::before {
+  content: var(--nb-upload-title);
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--nb-text);
+}
+[data-testid="stFileUploaderDropzoneInstructions"] > div::after {
+  content: var(--nb-upload-limit);
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  color: var(--nb-muted);
+}
+.stApp [data-testid="stFileUploaderDropzone"] button {
+  font-size: 0;                /* ẩn chữ "Browse files", giữ nút */
+  min-height: 2.5rem;
+}
+.stApp [data-testid="stFileUploaderDropzone"] button::after {
+  content: var(--nb-upload-button);
+  font-size: 0.9375rem;
+}
+
+/* Ở giữa trang (màn hình chào), vùng thả là việc chính nên rộng rãi hơn. */
+.main [data-testid="stFileUploaderDropzone"],
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] {
+  padding: 2rem 1.5rem;
+}
+
+/* ---- Khung mở rộng (expander) -------------------------------------------- */
+
+.stApp [data-testid="stExpander"] details {
+  border: 1px solid var(--nb-border);
+  border-radius: 12px;
+  background: var(--nb-background);
+}
+.stApp [data-testid="stExpander"] summary {
+  min-height: 2.75rem;
+  border-radius: 12px;
+}
+.stApp [data-testid="stExpander"] summary:hover {
+  color: var(--nb-accent);
+}
+.stApp [data-testid="stExpander"] summary p {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* ---- Thông báo của Streamlit (st.success / st.error / st.info / st.warning) */
+
+.stApp [data-testid="stNotification"],
+.stApp [data-testid="stAlert"] > div {
+  border-radius: 10px;
+}
+
+/* ---- Đầu trang: tên tài liệu ---------------------------------------------- */
+
+.nb-doc-header {
+  margin: 0 0 1.5rem;
 }
 .nb-title {
-  font-size: 2rem;
+  font-size: 1.875rem;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--nb-text);
-  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;     /* tên tệp dài, không có dấu cách, vẫn xuống dòng được */
+  text-wrap: balance;
+}
+.nb-doc-meta {
+  margin-top: 0.375rem;
+  font-size: 0.9375rem;
+  color: var(--nb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Màn hình chào --------------------------------------------------------- */
+
+.nb-hero {
+  margin: 0.5rem 0 2rem;
+}
+.nb-title-large {
+  font-size: 2.25rem;
+  letter-spacing: -0.025em;
 }
 .stApp .nb-lead {
-  font-size: 1.125rem;
-  line-height: 1.6;
+  max-width: 34rem;
+  margin: 0.75rem 0 0;
+  font-size: 1.1875rem;
+  line-height: 1.55;
   color: var(--nb-muted);
-  max-width: 60ch;
-  margin: 0;
+  text-wrap: pretty;
+}
+.stApp .nb-sample-note {
+  margin: 0.75rem 0 -0.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--nb-muted);
 }
 
-/* ---- Trạng thái trống: ba bước bắt đầu ----------------------------------- */
-
+/* Ba bước: không phải ba thẻ giống nhau, mà một hàng ba cột ngăn bằng đường kẻ trên. */
 .stApp .nb-steps {
   list-style: none;
-  margin: 2rem 0 1.5rem;
+  margin: 0 0 1rem;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 .stApp .nb-step {
   margin: 0;
-  background: var(--nb-surface);
-  border: 1px solid var(--nb-border);
-  border-radius: 12px;
-  padding: 1rem;
+  padding: 0.875rem 0 0;
+  border-top: 2px solid var(--nb-border);
 }
 .nb-step-number {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background: var(--nb-accent);
-  color: var(--nb-on-accent);
   font-size: 0.875rem;
   font-weight: 700;
-  margin-bottom: 0.5rem;
+  color: var(--nb-accent);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.25rem;
 }
 .nb-step-title {
   font-size: 1rem;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--nb-text);
   margin-bottom: 0.25rem;
 }
@@ -106,15 +318,94 @@
   color: var(--nb-muted);
 }
 
-/* ---- Nhãn nhỏ ------------------------------------------------------------ */
+/* ---- Nhãn của một nhóm trong vùng đọc ------------------------------------- */
 
-.nb-label {
-  font-size: 0.8125rem;
+.nb-section-label {
+  margin: 2rem 0 0.625rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--nb-text);
+}
+
+/* ---- Ô hỏi: ô nhập và nút "Tìm" trên cùng một hàng ------------------------ */
+
+.stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+  align-items: flex-end;
+}
+.stApp [data-testid="stForm"] [data-baseweb="input"] input {
+  min-height: 2.75rem;
+  padding-left: 2.625rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23566173' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat 0.875rem center / 1.125rem;
+}
+.stApp [data-testid="stForm"] [data-testid="stFormSubmitButton"] > button {
+  min-height: 2.85rem;         /* cao bằng ô nhập (44px + viền) để hai bên thẳng hàng */
+}
+/* "Press Enter to submit form" của Streamlit → lời nhắc tiếng Việt, chỉ hiện khi đang gõ. */
+.stApp [data-testid="stForm"] [data-testid="InputInstructions"] {
+  font-size: 0;
+}
+.stApp [data-testid="stForm"] .stTextInput:not(:focus-within) [data-testid="InputInstructions"] {
+  visibility: hidden;
+}
+.stApp [data-testid="stForm"] [data-testid="InputInstructions"]::after {
+  content: "Nhấn Enter để tìm";
+  font-size: 0.75rem;
   color: var(--nb-muted);
-  margin: 1.5rem 0 0.5rem;
+}
+
+/* ---- Nút gợi ý dạng thẻ (hàng do components.render_chips tạo) ------------ */
+
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker) {
+  display: none;               /* phần tử đánh dấu không chiếm chỗ */
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
+  + [data-testid="stHorizontalBlock"] {
+  gap: 0.5rem;
+  margin-bottom: -0.5rem;      /* các hàng thẻ đứng sát nhau hơn các khối khác */
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
+  + [data-testid="stHorizontalBlock"] button {
+  min-height: 2.5rem;
+  border-radius: 999px;
+  font-weight: 500;
+  padding: 0.25rem 0.875rem;
+}
+
+/* ---- Cách hỏi: "gõ gì → được gì" ------------------------------------------ */
+
+.stApp .nb-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 68ch;
+}
+.stApp .nb-tips li {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--nb-border);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.stApp .nb-tips li:last-child {
+  border-bottom: none;
+}
+.nb-key {
+  justify-self: start;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--nb-border);
+  border-radius: 6px;
+  background: var(--nb-surface);
+  color: var(--nb-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nb-key-result {
+  color: var(--nb-muted);
 }
 
 /* ---- Câu trả lời: dòng nguồn --------------------------------------------- */
@@ -123,21 +414,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: 0.25rem 0.625rem;
   font-size: 0.875rem;
   color: var(--nb-muted);
-  margin: 0.5rem 0 1rem;
+  font-variant-numeric: tabular-nums;
+  margin: 0.25rem 0 1.25rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--nb-border);
 }
 .nb-meta span + span:not(:nth-child(2))::before {
   content: "·";
-  margin-right: 0.75rem;
+  margin-right: 0.625rem;
 }
 .nb-chip {
   display: inline-block;
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
   background: var(--nb-accent-soft);
   color: var(--nb-accent);
   font-size: 0.8125rem;
@@ -179,14 +471,15 @@
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.3;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   margin: 0 0 0.75rem;
+  text-wrap: balance;
 }
 .nb-prose .nb-subheading {
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.4;
-  margin: 1.5rem 0 0.5rem;
+  margin: 1.75rem 0 0.5rem;
 }
 .nb-prose .nb-subheading:first-child {
   margin-top: 0;
@@ -197,12 +490,11 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: 1.5rem 0 1rem;
+  margin: 1.75rem 0 1.25rem;
   font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--nb-muted);
+  font-variant-numeric: tabular-nums;
 }
 .nb-page::before,
 .nb-page::after {
@@ -216,7 +508,7 @@
 
 [data-testid="stImage"] img {
   border: 1px solid var(--nb-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
 }
 .stApp .nb-caption {
@@ -227,18 +519,33 @@
   margin: -0.25rem 0 1rem;
 }
 
-/* ---- Ghi chú / thông báo trong vùng đọc ---------------------------------- */
+/* ---- Ghi chú / thông báo trong vùng đọc ----------------------------------
+   Một ô nền nhạt viền đủ bốn phía, có biểu tượng "i" ở đầu. */
 
 .nb-note {
+  display: flex;
+  gap: 0.625rem;
   max-width: 68ch;
   background: var(--nb-surface);
-  border-left: 4px solid var(--nb-accent);
-  border-radius: 0 10px 10px 0;
+  border: 1px solid var(--nb-border);
+  border-radius: 12px;
   padding: 0.75rem 1rem;
   font-size: 1rem;
   line-height: 1.6;
   color: var(--nb-text);
   margin: 0 0 1rem;
+}
+.nb-note::before {
+  content: "";
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.1875rem;
+  background: var(--nb-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 /* ---- Mục lục ------------------------------------------------------------- */
@@ -258,8 +565,8 @@
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.375rem 0;
-  border-bottom: 1px dotted var(--nb-border);
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--nb-border);
 }
 .nb-toc .nb-toc-title {
   flex: 1;
@@ -277,15 +584,15 @@
 .stApp .nb-toc .nb-level-3 { padding-left: 3rem; }
 
 /* ---- Kết quả tìm theo nội dung -------------------------------------------
-   Mỗi mục có kết quả là một thẻ; từ khớp được tô nền nhạt, gạch chân bằng màu
-   nhấn và in đậm — ba tín hiệu, không chỉ dựa vào màu (WCAG 1.4.1). */
+   Mỗi mục có kết quả là một thẻ; từ khớp được tô như bằng bút dạ quang và in
+   đậm — hai tín hiệu, không chỉ dựa vào màu (WCAG 1.4.1). */
 
 .nb-hit {
   max-width: 68ch;
-  background: var(--nb-surface);
+  background: var(--nb-background);
   border: 1px solid var(--nb-border);
   border-radius: 12px;
-  padding: 0.875rem 1rem 1rem;
+  padding: 1rem 1.125rem 0.5rem;
 }
 .nb-hit-section {
   font-size: 1.0625rem;
@@ -300,28 +607,78 @@
 }
 .stApp .nb-hit-list li {
   margin: 0.625rem 0 0;
-  padding: 0.625rem 0 0;
+  padding: 0.625rem 0 0.5rem;
   border-top: 1px solid var(--nb-border);
   font-size: 1rem;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--nb-text);
   overflow-wrap: break-word;
 }
 .nb-hit-page {
   display: block;
+  margin-bottom: 0.125rem;
   font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--nb-muted);
+  font-variant-numeric: tabular-nums;
 }
 .stApp .nb-hit mark {
-  background: var(--nb-accent-soft);
+  background: var(--nb-mark);
   color: var(--nb-text);
   font-weight: 600;
-  padding: 0 0.125em;
+  padding: 0.0625em 0.125em;
   border-radius: 3px;
-  box-shadow: inset 0 -2px 0 var(--nb-accent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Nút "Đọc mục …" ngay dưới thẻ kết quả: một liên kết, không phải một nút nữa. */
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-hit)
+  + :is([data-testid="element-container"], [data-testid="stElementContainer"]) {
+  margin-top: -0.625rem;
+  margin-bottom: 0.5rem;
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-hit)
+  + :is([data-testid="element-container"], [data-testid="stElementContainer"]) button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--nb-accent);
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-hit)
+  + :is([data-testid="element-container"], [data-testid="stElementContainer"]) button:hover {
+  border-color: transparent;
+  background: var(--nb-accent-soft);
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-hit)
+  + :is([data-testid="element-container"], [data-testid="stElementContainer"]) button p::after {
+  content: " →";
+}
+
+/* ---- Mục trước / mục tiếp theo ------------------------------------------- */
+
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
+  + [data-testid="stHorizontalBlock"] {
+  margin-top: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--nb-border);
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
+  + [data-testid="stHorizontalBlock"] button {
+  min-height: 3.25rem;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 500;
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
+  + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]):last-child button {
+  justify-content: flex-end;
+  text-align: right;
+}
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
+  + [data-testid="stHorizontalBlock"] button > div {
+  justify-content: inherit;
 }
 
 /* ---- Thanh bên ----------------------------------------------------------- */
@@ -329,84 +686,221 @@
 [data-testid="stSidebar"] {
   border-right: 1px solid var(--nb-border);
 }
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+  padding-top: 0;
+}
 .nb-brand {
-  font-size: 1.125rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 1.0625rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--nb-text);
+  margin-bottom: 0.25rem;
 }
-.nb-brand-version {
-  font-size: 0.8125rem;
-  color: var(--nb-muted);
-  margin-bottom: 0.5rem;
+.nb-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  background: var(--nb-accent);
+  color: var(--nb-on-accent);
+}
+.nb-icon {
+  flex: none;
+  display: block;
 }
 .nb-side-title {
-  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0.125rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--nb-text);
+}
+.nb-side-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nb-side-name .nb-icon {
+  width: 1rem;
+  height: 1rem;
   color: var(--nb-muted);
-  margin: 1rem 0 0.25rem;
+}
+.nb-side-count {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--nb-muted);
+  font-variant-numeric: tabular-nums;
 }
 .nb-side-note {
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--nb-muted);
 }
+.nb-side-footer {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--nb-muted);
+}
+/* Lời nhắc "Press Enter to apply" ở ô đổi tên notebook: tên được lưu cả khi rời ô. */
+[data-testid="stSidebar"] [data-testid="InputInstructions"] {
+  display: none;
+}
 
-/* Nút phụ ở thanh bên trình bày như một mục của danh sách: canh trái, không viền.
-   (Bộ chọn hậu duệ chứ không phải ">": nút có chú thích nằm trong một khung tooltip.) */
-[data-testid="stSidebar"] .stButton button[kind="secondary"] {
+/* Danh sách tài liệu: mỗi lựa chọn là một dòng bấm được, dòng đang đọc được tô. */
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] {
+  gap: 0.125rem;
+}
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label {
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 8px;
+  transition: background-color 150ms ease-out;
+}
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:hover {
+  background: var(--nb-surface-strong);
+}
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:has(input:checked) {
+  background: var(--nb-accent-soft);
+}
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:has(input:checked) p {
+  color: var(--nb-accent);
+  font-weight: 600;
+}
+[data-testid="stSidebar"] .stRadio p {
+  overflow-wrap: anywhere;
+}
+
+/* Ô tải tệp ở thanh bên: gọn lại, chỉ còn một dòng chữ và nút. */
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {
+  padding: 0.75rem;
+}
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > span {
+  display: none;
+}
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div::before {
+  font-size: 0.875rem;
+}
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div::after {
+  font-size: 0.8125rem;
+}
+
+/* Dàn ý và "Đã xem gần đây": nút phụ trình bày như một dòng của danh sách —
+   canh trái, không viền. (Bộ chọn hậu duệ chứ không phải ">": nút có chú thích
+   nằm trong một khung tooltip.) */
+[data-testid="stSidebar"] .stButton button:is([kind="secondary"], [kind="primary"]) {
   justify-content: flex-start;
   text-align: left;
-  border-color: transparent;
-  background: transparent;
-  color: var(--nb-text);
-  padding: 0.375rem 0.625rem;
   min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border-color: transparent;
+  border-radius: 8px;
   font-weight: 400;
 }
+[data-testid="stSidebar"] .stButton button[kind="secondary"] {
+  background: transparent;
+  color: var(--nb-text);
+}
 [data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {
+  background: var(--nb-surface-strong);
+  border-color: transparent;
+  color: var(--nb-text);
+}
+/* Mục đang đọc (nút "primary" trong dàn ý). */
+[data-testid="stSidebar"] .stButton button[kind="primary"],
+[data-testid="stSidebar"] .stButton button[kind="primary"]:hover {
   background: var(--nb-accent-soft);
   border-color: transparent;
   color: var(--nb-accent);
+  font-weight: 600;
 }
 /* Streamlit mới bọc nhãn của nút trong các khung flex canh giữa: canh trái lại, và cho
    phép các khung đó co lại để tên mục quá dài được cắt bằng dấu "…" thay vì tràn ra. */
-[data-testid="stSidebar"] .stButton button[kind="secondary"] > div {
+[data-testid="stSidebar"] .stButton button > div {
   justify-content: flex-start;
 }
-[data-testid="stSidebar"] .stButton button[kind="secondary"] :is(div, span) {
+[data-testid="stSidebar"] .stButton button :is(div, span) {
   min-width: 0;
   max-width: 100%;
 }
-/* Các mục của danh sách đứng sát nhau hơn khoảng cách mặc định giữa hai thành phần. */
-[data-testid="stSidebar"] [data-testid="element-container"]:has(.stButton button[kind="secondary"]),
-[data-testid="stSidebar"] [data-testid="stElementContainer"]:has(.stButton button[kind="secondary"]) {
-  margin-bottom: -0.75rem;
-}
-[data-testid="stSidebar"] .stButton button[kind="secondary"] p {
+[data-testid="stSidebar"] .stButton button p {
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* ---- Nút gợi ý ở vùng đọc: dạng viên thuốc ------------------------------- */
-
-.main .stButton button[kind="secondary"],
-[data-testid="stMain"] .stButton button[kind="secondary"] {
-  border-radius: 999px;
-  border-color: var(--nb-border);
-  background: var(--nb-background);
-  color: var(--nb-text);
-  min-height: 2.75rem;       /* vùng bấm 44px — trên mức tối thiểu 24px của WCAG 2.5.8 */
+/* Các dòng của danh sách đứng sát nhau hơn khoảng cách mặc định giữa hai thành phần. */
+[data-testid="stSidebar"] :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.stButton button) {
+  margin-bottom: -0.75rem;
 }
-.main .stButton button[kind="secondary"]:hover,
-[data-testid="stMain"] .stButton button[kind="secondary"]:hover {
+
+/* Trong khung "Thiết lập", nút trở lại là nút thường (có viền, canh giữa) với khoảng cách
+   bình thường; nút "Xoá hết" mang màu cảnh báo vì thao tác không hoàn tác được. */
+[data-testid="stSidebar"] [data-testid="stExpander"] :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.stButton button) {
+  margin-bottom: 0;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button:is([kind="secondary"], [kind="primary"]) {
+  justify-content: center;
+  min-height: 2.5rem;
+  border-radius: 10px;
+  font-weight: 600;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button[kind="secondary"] {
+  background: var(--nb-background);
+  border-color: var(--nb-border);
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button[kind="secondary"]:hover {
   border-color: var(--nb-accent);
   color: var(--nb-accent);
   background: var(--nb-accent-soft);
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button[kind="primary"],
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button[kind="primary"]:hover {
+  background: var(--nb-danger);
+  border-color: var(--nb-danger);
+  color: var(--nb-on-accent);
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button > div {
+  justify-content: center;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] .stButton button p {
+  text-align: center;
+}
+
+/* ---- Màn hình hẹp (điện thoại) ------------------------------------------- */
+
+@media (max-width: 640px) {
+  .main .block-container,
+  [data-testid="stMain"] .block-container {
+    padding-top: 3rem;
+  }
+  .nb-title { font-size: 1.5rem; }
+  .nb-title-large { font-size: 1.875rem; }
+  .stApp .nb-lead { font-size: 1.0625rem; }
+  .stApp .nb-steps {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .stApp .nb-tips li {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  /* Cột xếp chồng khi màn hình hẹp: bỏ cột trống (phần đệm của hàng thẻ, ô "mục trước" ở mục đầu). */
+  :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker)
+    + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]):not(:has(button)) {
+    display: none;
+  }
 }
 
 /* ---- Tôn trọng thiết lập giảm chuyển động của hệ điều hành ---------------- */
@@ -417,5 +911,8 @@
   .stApp *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+  .stApp button:active {
+    transform: none !important;
   }
 }

@@ -4,7 +4,9 @@ Giao diện của Khánh AI Notebook không được vẽ theo cảm tính. Mỗ
 đây đi kèm nguồn đã tham khảo và **chỗ nó được áp dụng trong mã**, để người đọc
 kiểm tra lại được.
 
-Các đường dẫn được kiểm tra lần cuối ngày 2026-12-04.
+Các đường dẫn được kiểm tra lần cuối ngày 2026-12-04. Giao diện được làm lại
+ngày 2026-12-07 (nền trắng – màu nhấn xanh mực, ô tải tệp tiếng Việt, nút sang
+mục trước/tiếp); các bảng dưới đây đã cập nhật theo bản đó.
 
 1. [Nguyên tắc dùng được (usability)](#1-nguyên-tắc-dùng-được-usability)
 2. [Màn hình trống](#2-màn-hình-trống)
@@ -13,7 +15,8 @@ Các đường dẫn được kiểm tra lần cuối ngày 2026-12-04.
 5. [Giải thích kết quả và sự tin cậy](#5-giải-thích-kết-quả-và-sự-tin-cậy)
 6. [Bố cục của ứng dụng sổ tay tài liệu](#6-bố-cục-của-ứng-dụng-sổ-tay-tài-liệu)
 7. [Streamlit](#7-streamlit)
-8. [Bảng tóm tắt](#8-bảng-tóm-tắt)
+8. [Bộ hướng dẫn thiết kế giao diện](#8-bộ-hướng-dẫn-thiết-kế-giao-diện)
+9. [Bảng tóm tắt](#9-bảng-tóm-tắt)
 
 ## 1. Nguyên tắc dùng được (usability)
 
@@ -23,16 +26,16 @@ Nielsen Norman Group —
 
 | Nguyên tắc | Áp dụng trong ứng dụng | Nơi cài đặt |
 | --- | --- | --- |
-| 1. Cho thấy trạng thái hệ thống | Dòng nguồn trên mỗi câu trả lời (tệp, trang, số khối); thông báo sau khi thêm tệp; vòng chờ "Đang đọc tài liệu…" | `ui/components.py` (`meta_html`), `ui/sidebar.py`, `ui/reader.py` |
-| 2. Nói ngôn ngữ của người dùng | Nhãn của ứng dụng bằng tiếng Việt, dùng từ của tài liệu: *mục*, *trang*, *hình*, *mục lục*. Riêng chữ bên trong ô tải tệp ("Drag and drop files here", "Browse files") do Streamlit vẽ sẵn bằng tiếng Anh | mọi tệp trong `ui/` |
-| 3. Người dùng nắm quyền điều khiển | "Đã xem gần đây" để quay lại câu hỏi trước; xoá notebook có bước xác nhận và nút huỷ | `ui/sidebar.py` |
+| 1. Cho thấy trạng thái hệ thống | Dòng nguồn trên mỗi câu trả lời (tệp, trang, số khối); tên tài liệu và số trang/mục ở đầu trang; thông báo ngay sau khi thêm tệp; vòng chờ "Đang đọc tài liệu…"; mục đang đọc được tô nền trong dàn ý | `ui/components.py` (`meta_html`, `doc_header_html`), `ui/uploads.py`, `ui/reader.py`, `ui/sidebar.py` |
+| 2. Nói ngôn ngữ của người dùng | Mọi nhãn bằng tiếng Việt, dùng từ của tài liệu: *mục*, *trang*, *hình*, *mục lục*. Ô tải tệp của Streamlit chỉ có chữ tiếng Anh nên CSS thay bằng "Kéo thả tệp PDF vào đây", "Tối đa 50 MB mỗi tệp", "Chọn tệp" | mọi tệp trong `ui/`; nhãn ô tải tệp ở `ui/theme.py` (`stylesheet`) |
+| 3. Người dùng nắm quyền điều khiển | "Đã xem gần đây" để quay lại câu hỏi trước; nút "Mục trước" / "Mục tiếp" cuối mỗi mục; xoá notebook có bước xác nhận và nút "Giữ lại" | `ui/sidebar.py`, `ui/reader.py` (`_pager`) |
 | 4. Nhất quán | Một bảng màu, một thang cỡ chữ, một kiểu nút cho cả ứng dụng | `ui/theme.py`, `ui/styles.css` |
-| 5. Ngăn lỗi trước khi xảy ra | Nút "Thêm vào notebook" tắt khi chưa chọn tệp; tệp được kiểm tra chữ ký, kích thước trước khi lưu | `ui/sidebar.py`, `services/storage.py` |
-| 6. Nhận ra thay vì phải nhớ | Gợi ý câu hỏi và dàn ý lấy từ chính tài liệu — người dùng bấm chứ không phải nhớ tên mục | `ui/reader.py` (`_suggestions`), `ui/sidebar.py` |
+| 5. Ngăn lỗi trước khi xảy ra | Tệp được thêm ngay khi thả, không có bước "bấm thêm" dễ quên; ô tải tệp chỉ nhận PDF; tệp được kiểm tra chữ ký, kích thước trước khi lưu; một tệp hỏng được báo đúng tên và không chặn các tệp còn lại | `ui/uploads.py`, `services/storage.py` |
+| 6. Nhận ra thay vì phải nhớ | Gợi ý câu hỏi và dàn ý lấy từ chính tài liệu — người dùng bấm chứ không phải nhớ tên mục | `ui/reader.py` (`_start_panel`), `ui/sidebar.py` |
 | 7. Linh hoạt cho người thạo | Nhấn Enter để gửi; tiền tố `tìm:` để ép tìm theo nội dung; hỏi tắt `mục 4`, `Hình 2` | `ui/reader.py`, `services/query.py` |
-| 8. Tối giản | Thông tin kỹ thuật ẩn sau một công tắc; vùng chính chỉ có ô hỏi và nội dung | `ui/sidebar.py` |
+| 8. Tối giản | Việc ít dùng (đổi tên notebook, thông tin kỹ thuật, xoá notebook) gom vào khung "Thiết lập" đóng sẵn; vùng chính chỉ có ô tìm và nội dung | `ui/sidebar.py` |
 | 9. Giúp nhận ra và sửa lỗi | Không có mục khớp → nói rõ, kèm các đoạn có nội dung khớp hoặc các mục gần giống để bấm; PDF chỉ gồm ảnh quét → hướng dẫn chạy OCR | `services/query.py` |
-| 10. Trợ giúp | Ba bước ở màn hình chào; chú giải (?) cạnh ô hỏi; chữ gợi ý trong ô | `ui/reader.py` |
+| 10. Trợ giúp | Ba bước ở màn hình chào; bảng "Các cách hỏi" (gõ gì → được gì) ngay dưới ô tìm trước câu hỏi đầu tiên; chữ gợi ý trong ô | `ui/reader.py` (`TIPS`) |
 
 ## 2. Màn hình trống
 
@@ -47,12 +50,15 @@ dùng học cách dùng, và đưa lối tắt tới việc chính.
 chính không để trắng mà hiện
 
 - một câu nói rõ ứng dụng làm gì;
-- ba bước đánh số (tải lên → hỏi → đọc);
+- ô thả tệp PDF ngay giữa trang — việc đầu tiên cần làm nằm ở chỗ dễ thấy nhất,
+  không phải tìm trong thanh bên;
 - nút **"Dùng thử với tài liệu mẫu"** — lối tắt để thấy kết quả ngay mà không cần
-  có sẵn PDF.
+  có sẵn PDF;
+- ba bước đánh số (tải lên → hỏi → đọc).
 
-Thanh bên cũng không trống: nó ghi "Chưa có tài liệu nào. Tải một tệp PDF lên để
-bắt đầu."
+Thanh bên cũng không trống: nó ghi "Tài liệu bạn tải lên sẽ hiện ở đây. Mỗi
+notebook chứa được nhiều tệp PDF." Khi đã có tài liệu, ô tải tệp chuyển sang
+thanh bên (mỗi lượt vẽ chỉ có một ô tải tệp).
 
 ![Màn hình chào](images/01-man-hinh-chao.jpg)
 
@@ -64,9 +70,10 @@ bắt đầu."
 | --- | --- | --- |
 | [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) — AA | Chữ thường đạt tương phản ít nhất 4,5:1 | Mọi cặp chữ/nền trong bảng màu đều đạt; xem bảng dưới. `tests/test_ui_units.py` tính lại tỉ lệ cho từng cặp ở mỗi lần chạy kiểm thử |
 | [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing) — AA | Nội dung không bị mất khi người dùng tăng giãn dòng, giãn chữ | Các khối chữ không có chiều cao cố định; thân bài đã giãn dòng 1,7 |
-| [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) — AA | Vùng bấm ít nhất 24 × 24 px | Nút gợi ý cao tối thiểu 44 px, nút dàn ý 36 px (`ui/styles.css`) |
+| [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) — AA | Viền của thành phần cần nhận ra (ô nhập) đạt ít nhất 3:1 | Viền ô nhập và vùng thả tệp dùng màu `control` `#7D879A`: 3,62:1 trên nền trắng, 3,34:1 trên nền thanh bên; có kiểm thử |
+| [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) — AA | Vùng bấm ít nhất 24 × 24 px | Nút chính và ô nhập cao 44 px, nút gợi ý 40 px, dòng dàn ý và lịch sử ở thanh bên 36 px (`ui/styles.css`) |
 | 1.1.1 Non-text Content — A | Nội dung không phải chữ cần có bản thay thế | Mỗi ảnh khung mã/khung ghi chú kèm bản văn bản trong phần mở rộng ngay bên dưới (`ui/components.py`, `_render_image`) |
-| 1.4.1 Use of Color — A | Không truyền tin chỉ bằng màu | Từ khớp trong kết quả tìm kiếm vừa có nền, vừa **đậm**, vừa gạch chân (`.nb-hit mark`) |
+| 1.4.1 Use of Color — A | Không truyền tin chỉ bằng màu | Từ khớp trong kết quả tìm kiếm vừa có nền vàng dạ quang, vừa **đậm** (`.nb-hit mark`); mục đang đọc trong dàn ý vừa có nền, vừa đổi màu chữ |
 | 2.4.7 Focus Visible — AA | Thấy rõ phần tử đang được chọn bằng bàn phím | Viền focus 3 px màu nhấn cho nút, ô nhập, lựa chọn |
 | 2.3.3 Animation from Interactions — AAA | Tắt được chuyển động | `@media (prefers-reduced-motion: reduce)` rút mọi hiệu ứng về gần 0 |
 
@@ -74,15 +81,19 @@ Tỉ lệ tương phản thực tế của bảng màu (`ui/theme.py`, `PALETTE`
 
 | Chữ | Nền | Tỉ lệ |
 | --- | --- | ---: |
-| Chữ chính `#1F2A24` | Nền trang `#FAF8F3` | 13,98 : 1 |
-| Chữ chính `#1F2A24` | Nền thẻ `#F0EDE4` | 12,68 : 1 |
-| Chữ chính `#1F2A24` | Nền tô sáng `#E3EFE6` | 12,55 : 1 |
-| Chữ phụ `#55615A` | Nền trang `#FAF8F3` | 6,10 : 1 |
-| Chữ phụ `#55615A` | Nền thẻ `#F0EDE4` | 5,53 : 1 |
-| Màu nhấn `#1E6B3A` | Nền trang `#FAF8F3` | 6,15 : 1 |
-| Màu nhấn `#1E6B3A` | Nền thẻ `#F0EDE4` | 5,57 : 1 |
-| Màu nhấn `#1E6B3A` | Nền nhãn `#E3EFE6` | 5,52 : 1 |
-| Chữ trắng `#FFFFFF` | Màu nhấn `#1E6B3A` | 6,52 : 1 |
+| Chữ chính `#18202E` | Nền trang `#FFFFFF` | 16,34 : 1 |
+| Chữ chính `#18202E` | Nền thanh bên, thẻ `#F4F6F9` | 15,10 : 1 |
+| Chữ chính `#18202E` | Dòng đang rê chuột `#E8ECF2` | 13,78 : 1 |
+| Chữ chính `#18202E` | Dòng đang chọn `#E9EEFB` | 14,08 : 1 |
+| Chữ chính `#18202E` | Bút dạ quang `#FFE27A` | 12,77 : 1 |
+| Chữ phụ `#566173` | Nền trang `#FFFFFF` | 6,26 : 1 |
+| Chữ phụ `#566173` | Nền thanh bên, thẻ `#F4F6F9` | 5,78 : 1 |
+| Chữ phụ `#566173` | Dòng đang chọn `#E9EEFB` | 5,39 : 1 |
+| Màu nhấn `#2549B8` | Nền trang `#FFFFFF` | 7,71 : 1 |
+| Màu nhấn `#2549B8` | Nền thanh bên, thẻ `#F4F6F9` | 7,12 : 1 |
+| Màu nhấn `#2549B8` | Dòng đang chọn `#E9EEFB` | 6,64 : 1 |
+| Chữ trắng `#FFFFFF` | Màu nhấn `#2549B8` | 7,71 : 1 |
+| Chữ trắng `#FFFFFF` | Nút "Xoá hết" `#B42318` | 6,57 : 1 |
 
 Đây là tự đánh giá theo từng tiêu chí, chưa phải một đợt kiểm định WCAG đầy đủ;
 ứng dụng chưa được thử với trình đọc màn hình.
@@ -106,14 +117,19 @@ Tỉ lệ tương phản thực tế của bảng màu (`ui/theme.py`, `PALETTE`
 
   | Vai trò | Cỡ | Giãn dòng |
   | --- | ---: | ---: |
-  | Tên tài liệu | 2rem | 1,2 |
+  | Tên ứng dụng ở màn hình chào | 2,25rem | 1,2 |
+  | Tên tài liệu | 1,875rem | 1,2 |
   | Tiêu đề mục | 1,5rem | 1,3 |
   | Tiêu đề con | 1,125rem | 1,4 |
   | Thân bài | 1,0625rem | 1,7 |
+  | Nhãn nhóm ("Gợi ý từ tài liệu này"), nút | 0,9375rem | 1,5 |
   | Chú thích, dòng nguồn | 0,875rem | 1,5 |
-  | Nhãn nhỏ viết hoa | 0,8125rem | — |
 
-- Nền trắng ngà thay cho trắng tinh, để dịu mắt khi đọc mục dài.
+  Nhãn nhóm viết thường, đậm vừa — không dùng chữ in hoa nhỏ giãn rộng, vốn khó
+  đọc với tiếng Việt có dấu.
+- Nền trắng tinh, trùng nền của ảnh cắt từ PDF: hình và khung mã hoà vào trang
+  thay vì nổi thành từng ô. Thanh bên và thẻ kết quả dùng xám xanh rất nhạt để
+  tách vùng mà không cần thêm viền đậm.
 
 ![Một mục có khung mã](images/02-xem-mot-muc.jpg)
 
@@ -175,7 +191,7 @@ do ở mục 7.
 - **Chủ đề qua cấu hình trước, CSS sau.** Bốn màu nền tảng khai báo trong
   `.streamlit/config.toml` để mọi thành phần gốc của Streamlit (nút, ô nhập,
   thanh bên) tự theo. CSS riêng chỉ lo phần chủ đề không với tới: kiểu chữ của
-  nội dung đọc và các thẻ kết quả.
+  nội dung đọc, các thẻ kết quả, hàng nút gợi ý và nhãn tiếng Việt của ô tải tệp.
 - **Thiết lập chính thức thay cho mẹo CSS.** Thanh công cụ thu gọn bằng
   `client.toolbarMode = "minimal"`; giới hạn tệp bằng `server.maxUploadSize`;
   tắt gửi số liệu sử dụng bằng `browser.gatherUsageStats = false`.
@@ -194,14 +210,39 @@ do ở mục 7.
   Streamlit dùng vài `data-testid` cùng các lớp `.stApp`, `.stButton`,
   `.block-container` và thuộc tính `kind` của nút — những tên ổn định từ bản
   1.35 tới nay nhưng vẫn có thể đổi khi nâng cấp Streamlit, nên được gom lại và
-  ghi chú ở đầu `ui/styles.css`.
+  ghi chú ở đầu `ui/styles.css`. Để định kiểu riêng một khối của Streamlit
+  (hàng nút gợi ý, hàng nút mục trước/tiếp), mã đặt ngay trước khối đó một phần
+  tử rỗng `nb-marker-*` và CSS chọn khối bằng `:has()`; bộ chọn này cần trình
+  duyệt từ năm 2023 trở đi (Chrome 105, Safari 15.4, Firefox 121). Trên trình
+  duyệt cũ hơn các khối đó vẫn dùng được, chỉ mất phần trình bày riêng.
 - *Không dùng `st.chat_message` / `st.chat_input`.* Các thành phần chat hợp với
   câu trả lời ngắn nối tiếp nhau. Câu trả lời ở đây là cả một mục tài liệu:
   khung chat sẽ cuộn người đọc xuống *cuối* mục, và các mục dài chồng lên nhau
   rất nhanh. Vì vậy mỗi câu trả lời thay câu trước và mở từ đầu trang; lịch sử
   nằm ở thanh bên.
 
-## 8. Bảng tóm tắt
+## 8. Bộ hướng dẫn thiết kế giao diện
+
+**Nguồn:**
+
+- *Impeccable* (giấy phép Apache 2.0) — <https://github.com/pbakaus/impeccable>
+- *Taste Skill* (giấy phép MIT) — <https://github.com/Leonxlnx/taste-skill>
+
+Hai bộ hướng dẫn này dành cho việc dựng giao diện với trợ lý lập trình AI. Bản
+làm lại ngày 2026-12-07 lấy từ đó các nguyên tắc chung chứ không chép mã hay
+mẫu giao diện nào:
+
+| Nguyên tắc | Áp dụng |
+| --- | --- |
+| Một màu nhấn, dùng có chủ đích | Chỉ màu xanh mực cho thao tác chính và vùng đang chọn; vàng dạ quang chỉ cho từ khớp |
+| Không trang trí thừa | Không gradient, không bóng đổ lớn, không thẻ lồng thẻ; ghi chú dùng viền đủ bốn phía và biểu tượng "i" thay cho thanh màu một bên |
+| Phân cấp bằng cỡ chữ và khoảng trắng | Tiêu đề, nhãn nhóm và thân bài khác nhau rõ về cỡ; các nhóm cách nhau bằng khoảng trắng thay vì khung |
+| Trạng thái đủ và rõ | Rê chuột, đang chọn, đang bấm (nút lún 1 px), focus bàn phím, vô hiệu |
+| Chuyển động ngắn và có lý do | 150 ms cho đổi màu; tắt hẳn khi hệ điều hành bật "giảm chuyển động" |
+| Chăm cả những chỗ nhỏ của trình duyệt | Màu vùng bôi đen, con trỏ nhập, thanh cuộn mảnh theo cùng bảng màu |
+| Dùng được trên màn hình hẹp | Dưới 640 px: tiêu đề nhỏ lại, các bước và bảng gợi ý thành một cột, bỏ cột trống khi các nút xếp chồng |
+
+## 9. Bảng tóm tắt
 
 | Nguồn | Dùng để quyết định |
 | --- | --- |
@@ -214,3 +255,4 @@ do ở mục 7.
 | Microsoft HAX | Tô sáng từ khớp, chuyển sang tìm nội dung khi không chắc |
 | NotebookLM | Nguồn bên trái, nội dung ở giữa |
 | Streamlit docs | Chủ đề qua `config.toml`, bộ nhớ đệm, lý do không dùng khung chat |
+| Impeccable, Taste Skill | Một màu nhấn, bỏ trang trí thừa, trạng thái tương tác, màn hình hẹp |

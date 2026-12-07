@@ -220,7 +220,8 @@ runtime/sessions/<mã phiên>/
 
 ```text
 page ── sidebar ─┐
-     └─ reader ──┴── components ── theme (+ styles.css)
+     └─ reader ──┼── components ── theme (+ styles.css)
+                 └── uploads
                       state · data · compat
 ```
 
@@ -229,6 +230,9 @@ page ── sidebar ─┐
 - `components.py` tách phần dựng HTML thành **hàm thuần** (`*_html`): nhận dữ
   liệu, trả chuỗi. Mọi văn bản lấy từ PDF hay từ người dùng đi qua `html.escape`
   trước khi vào trang.
+- `uploads.py` là ô tải tệp dùng chung cho màn hình chào và thanh bên. Tệp được
+  lưu trong callback `on_change`, tức là trước lượt vẽ kế tiếp, nên không cần
+  nút "thêm"; phần lưu (`add_uploads`) là hàm thường, kiểm thử được với kho giả.
 - `theme.py` giữ bảng màu ở một nơi (`PALETTE`); một kiểm thử tính tỉ lệ tương
   phản WCAG cho từng cặp chữ/nền và so bảng màu với `.streamlit/config.toml`.
 - `compat.py` gom khác biệt giữa các bản Streamlit (ví dụ

@@ -6,7 +6,7 @@
 
 [Bài viết đầy đủ trên Notion](https://www.notion.so/42dadf769ce0812ebdd7cdb391ffc5a1) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
 
-| **~4 ms** | **95,6%** | **423** | **0** |
+| **~4 ms** | **96,5%** | **450** | **0** |
 |:---:|:---:|:---:|:---:|
 | tìm kiếm, tài liệu 200 trang | độ phủ kiểm thử | ca kiểm thử | lời gọi mô hình ngôn ngữ |
 
@@ -40,7 +40,7 @@
 |---|---|
 | Tìm theo nội dung, các lần sau | 0,8 ms (2 trang) · 4 ms (200 trang) |
 | Mở tài liệu 200 trang | khoảng 1 giây |
-| Kiểm thử | 423 ca, độ phủ dòng 95,6% |
+| Kiểm thử | 450 ca, độ phủ dòng 96,5% |
 | CI | Linux và Windows, Python 3.10 và 3.12, Docker health check |
 
 ## 4. Giới hạn và hướng tiếp theo
@@ -141,6 +141,10 @@ mọi câu trả lời đều là nội dung nguyên văn của tài liệu, nê
   [Hiệu năng](#hiệu-năng).
 - **Riêng tư theo phiên.** Mỗi phiên trình duyệt có thư mục tạm riêng; dữ liệu
   của phiên không hoạt động quá 24 giờ được dọn tự động.
+- **Giao diện gọn, dễ dùng.** Nền trắng và một màu nhấn; mọi cặp chữ/nền đạt
+  tương phản WCAG 2.2 AA (có kiểm thử tự động); nút cao tối thiểu 44 px; toàn bộ
+  nhãn bằng tiếng Việt, kể cả ô tải tệp; trên điện thoại thanh bên tự gập lại.
+  Chi tiết ở [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md).
 
 ### Bắt đầu nhanh
 
@@ -184,15 +188,20 @@ docker run --rm -p 8501:8501 khanh-ai-notebook
 
 ### Cách dùng
 
-1. **Tải tài liệu lên** ở thanh bên rồi nhấn *Thêm vào notebook* (tối đa 50 MB
-   mỗi tệp, có thể thêm nhiều tệp và chuyển qua lại ở *Tài liệu đang đọc*).
-2. **Hỏi** bằng một trong ba cách: gõ tên mục hoặc từ khoá vào ô hỏi, bấm một
-   gợi ý, hoặc bấm một dòng trong *Dàn ý tài liệu* ở thanh bên.
+1. **Tải tài liệu lên:** thả tệp PDF vào ô giữa trang (lần đầu) hoặc ô *Thêm
+   tài liệu PDF* ở thanh bên. Tệp được thêm ngay, không cần bấm thêm nút nào
+   (tối đa 50 MB mỗi tệp; thêm được nhiều tệp và chuyển qua lại trong danh sách
+   tài liệu ở thanh bên).
+2. **Hỏi** bằng một trong ba cách: gõ tên mục hoặc từ khoá vào ô tìm rồi nhấn
+   Enter (hoặc nút *Tìm*), bấm một gợi ý, hoặc bấm một dòng trong *Dàn ý* ở thanh
+   bên — mục đang đọc được tô nền trong dàn ý.
 3. **Đọc.** Phía trên câu trả lời là dòng nguồn: tên tệp, khoảng trang, số khối
-   văn bản và số ảnh đã cắt. Các câu hỏi đã xem nằm ở *Đã xem gần đây*.
+   văn bản và số ảnh đã cắt. Cuối mỗi mục có nút *Mục trước* / *Mục tiếp* để đọc
+   liền một mạch. Các câu hỏi đã xem nằm ở *Đã xem gần đây*.
 
-*Hiện thông tin kỹ thuật* (thanh bên) cho xem dữ liệu thô của câu trả lời khi cần
-tìm lỗi. *Xoá notebook…* xoá mọi tệp của phiên sau một bước xác nhận.
+Khung *Thiết lập* ở cuối thanh bên gom các việc ít dùng: đổi tên notebook, *Hiện
+thông tin kỹ thuật* (dữ liệu thô của câu trả lời, khi cần tìm lỗi) và *Xoá
+notebook…* (xoá mọi tệp của phiên sau một bước xác nhận).
 
 ### Cấu trúc dự án
 
@@ -220,6 +229,7 @@ khanh-ai-notebook/
 │   │   ├── page.py             lắp ráp trang
 │   │   ├── sidebar.py          nguồn, dàn ý, lịch sử, thiết lập
 │   │   ├── reader.py           ô hỏi, gợi ý, câu trả lời
+│   │   ├── uploads.py          ô tải tệp: lưu và thêm tệp ngay khi thả
 │   │   ├── components.py       dựng HTML và vẽ câu trả lời
 │   │   ├── state.py            trạng thái phiên
 │   │   ├── theme.py, styles.css   bảng màu và CSS
@@ -289,7 +299,7 @@ PowerShell chặn chạy script, dùng
 `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1` như ở phần
 [Bắt đầu nhanh](#bắt-đầu-nhanh).
 
-Bộ kiểm thử có 423 ca (422 đạt, 1 bỏ qua), độ phủ dòng 95,6 %, gồm ba lớp:
+Bộ kiểm thử có 450 ca (449 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
 
 - **Đơn vị** — xử lý chuỗi, nhận diện tiêu đề, phân loại khối, BM25, dựng HTML,
   trạng thái phiên, độ tương phản màu theo WCAG.

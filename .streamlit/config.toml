@@ -5,10 +5,10 @@
 # Bốn màu nền tảng — phải khớp với PALETTE trong ai_notebook/ui/theme.py
 # (tests/test_ui_units.py kiểm tra điều này và kiểm tra độ tương phản WCAG).
 base = "light"
-primaryColor = "#1E6B3A"
-backgroundColor = "#FAF8F3"
-secondaryBackgroundColor = "#F0EDE4"
-textColor = "#1F2A24"
+primaryColor = "#2549B8"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6F9"
+textColor = "#18202E"
 font = "sans serif"
 
 [client]

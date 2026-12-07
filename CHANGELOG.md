@@ -3,6 +3,32 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); số phiên
 bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## Chưa phát hành
+
+Làm lại giao diện cho gọn và dễ dùng hơn; cách hỏi và kết quả không đổi.
+
+### Thay đổi
+
+- **Bảng màu mới:** nền trắng (trùng nền ảnh cắt từ PDF), chữ xanh đen, một màu
+  nhấn xanh mực, vàng dạ quang chỉ để tô từ khớp. Mọi cặp chữ/nền đạt WCAG 2.2
+  AA; viền ô nhập đạt 3:1 (có kiểm thử).
+- **Tải tệp không cần bấm thêm nút:** tệp được thêm ngay khi thả vào
+  (`ui/uploads.py`). Lần đầu, ô tải tệp nằm giữa màn hình chào; khi đã có tài
+  liệu, nó chuyển sang thanh bên. Chữ trong ô tải tệp nay là tiếng Việt.
+- **Vùng đọc:** tên tài liệu kèm số trang/mục ở đầu trang; ô tìm và nút "Tìm"
+  trên một hàng; gợi ý dạng nút vừa chữ; bảng "Các cách hỏi" thay cho chú giải
+  ẩn trong dấu (?).
+- **Thanh bên:** tài liệu, dàn ý (mục đang đọc được tô nền), đã xem gần đây; việc
+  ít dùng (đổi tên notebook, thông tin kỹ thuật, xoá notebook) gom vào khung
+  "Thiết lập". Trên điện thoại thanh bên tự gập lại.
+
+### Thêm mới
+
+- Nút **"Mục trước" / "Mục tiếp"** cuối mỗi mục để đọc liền một mạch.
+- 27 ca kiểm thử cho giao diện (tổng 450 ca, độ phủ dòng 96,5 %): bảng màu, xếp
+  hàng nút gợi ý, xác định mục đang đọc, tải tệp, nút mục trước/tiếp.
+- Ảnh chụp màn hình mới trong README và `docs/DESIGN_REFERENCES.md`.
+
 ## 2.0.0 — 2026-12-04
 
 Bản viết lại toàn bộ. Cách dùng không đổi (tải PDF lên, hỏi theo tên mục), nhưng

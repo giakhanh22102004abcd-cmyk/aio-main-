@@ -17,7 +17,7 @@ def run() -> None:
         page_title=settings.app_name,
         page_icon="📓",
         layout="centered",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",  # mở sẵn trên máy tính, gập lại trên điện thoại
     )
     theme.inject_css()
 

@@ -3,7 +3,8 @@
 Câu trả lời mới luôn thay câu trả lời cũ và bắt đầu từ đầu trang — một mục có
 thể dài vài trang, và người đọc cần thấy phần mở đầu của nó trước. (Kiểu hội
 thoại cuộn dần xuống dưới sẽ đưa người đọc tới *cuối* mục.) Các câu hỏi trước
-đó vẫn mở lại được từ "Đã xem gần đây" ở thanh bên.
+đó vẫn mở lại được từ "Đã xem gần đây" ở thanh bên, và cuối mỗi mục có nút sang
+mục trước/mục tiếp theo để đọc liền một mạch.
 """
 
 from __future__ import annotations
@@ -11,18 +12,28 @@ from __future__ import annotations
 import streamlit as st
 
 from ..config import Settings
-from ..models import DocumentOutline
+from ..models import DocumentOutline, SectionContent
 from ..services import NotebookService, NotebookStorage
-from . import components
+from . import components, uploads
+from .compat import stretch
 from .data import load_outline
 from .state import QUERY_INPUT_KEY, Exchange, NotebookState, Source
 
 SUBMIT_LABEL = "Tìm"
 
 STEPS = (
-    ("Tải tài liệu lên", "Chọn một hoặc nhiều tệp PDF ở thanh bên rồi nhấn “Thêm vào notebook”."),
+    ("Tải tài liệu lên", "Thả tệp PDF vào ô phía trên. Tệp được thêm ngay, không cần bấm thêm nút nào."),
     ("Hỏi theo tên mục hoặc từ khoá", "Gõ “4. Giả mã”, “Mục lục”, “Hình 2” — hoặc vài từ khoá để tìm theo nội dung."),
     ("Đọc đúng như bản gốc", "Văn bản, hình và khung mã hiện theo đúng thứ tự trong PDF, kèm số trang."),
+)
+
+#: Các cách hỏi, hiện ngay dưới ô tìm khi chưa có câu trả lời.
+TIPS = (
+    ("4. Giả mã", "mở đúng mục đó"),
+    ("Mục lục", "xem dàn ý của tài liệu"),
+    ("Hình 2", "xem hình cùng chú thích"),
+    ("đệ quy", "tìm các đoạn có từ khoá, có dấu hay không đều được"),
+    ("tìm: vòng lặp", "luôn tìm theo nội dung"),
 )
 
 
@@ -32,13 +43,14 @@ def render(
     storage: NotebookStorage,
     settings: Settings,
 ) -> None:
+    _flashes(state)
     source = state.active_source
     if source is None:
-        _empty_state(state, settings)
+        _empty_state(state, storage, settings)
         return
 
-    _header(state, source)
     outline, error = load_outline(service, source.path)
+    _header(source, outline)
     if outline is None:
         components.render_html(components.note_html(error))
         return
@@ -60,7 +72,7 @@ def render(
 
     current = state.current
     if current is None or current.source.path != source.path:
-        _suggestions(state, outline, settings)
+        _start_panel(state, outline, settings)
         return
     components.render_exchange(
         current,
@@ -68,6 +80,8 @@ def render(
         on_suggestion=state.ask,
         show_debug=state.show_debug,
     )
+    if current.answer.section is not None:
+        _pager(state, outline, current.answer.section)
 
 
 # --------------------------------------------------------------------------- #
@@ -75,34 +89,35 @@ def render(
 # --------------------------------------------------------------------------- #
 
 
-def _header(state: NotebookState, source: Source) -> None:
-    escape = components.escape
-    components.render_html(
-        '<div class="nb-header">'
-        f'<div class="nb-eyebrow">{escape(state.notebook_name)}</div>'
-        f'<div class="nb-title" role="heading" aria-level="1">{escape(source.name)}</div>'
-        "</div>"
-    )
+def _flashes(state: NotebookState) -> None:
+    """Thông báo của thao tác vừa xong (thêm tệp, xoá notebook), ở đầu vùng đọc cho dễ thấy."""
+    for flash in state.take_flashes():
+        show = {"success": st.success, "error": st.error}.get(flash.level, st.info)
+        show(components.plain_label(flash.text))
+
+
+def _header(source: Source, outline: DocumentOutline | None) -> None:
+    details: list[str] = []
+    if outline is not None:
+        details = components.outline_summary(outline.page_count, len(outline.headings), len(outline.figure_numbers))
+    components.render_html(components.doc_header_html(source.name, details))
 
 
 def _query_form(state: NotebookState) -> str | None:
-    """Ô hỏi. Trả về câu hỏi cần trả lời ở lượt vẽ này, hoặc ``None``.
+    """Ô hỏi và nút "Tìm" trên cùng một hàng. Trả về câu hỏi cần trả lời ở lượt vẽ này, hoặc ``None``.
 
-    Câu hỏi đến từ hai đường: người dùng gõ rồi gửi, hoặc bấm một nút gợi ý /
-    dàn ý / lịch sử (khi đó ``state.ask`` đã ghi sẵn câu hỏi chờ xử lý).
+    Câu hỏi đến từ hai đường: người dùng gõ rồi gửi (Enter hoặc nút), hoặc bấm một
+    nút gợi ý / dàn ý / lịch sử (khi đó ``state.ask`` đã ghi sẵn câu hỏi chờ xử lý).
     """
     with st.form("nb_query_form", border=False):
-        st.text_input(
+        field, action = st.columns([5, 1], gap="small")
+        field.text_input(
             "Bạn muốn xem gì trong tài liệu?",
             key=QUERY_INPUT_KEY,
             placeholder="Tên mục (4. Giả mã) hoặc từ khoá (đệ quy)",
-            help=(
-                "Gõ mã mục và tên mục như trong tài liệu, “Mục lục” hoặc “Hình 2”. "
-                "Không nhớ tên mục? Gõ vài từ khoá để tìm theo nội dung; "
-                "thêm “tìm:” ở đầu nếu muốn luôn tìm theo nội dung."
-            ),
         )
-        submitted = st.form_submit_button(SUBMIT_LABEL, type="primary")
+        with action:
+            submitted = st.form_submit_button(SUBMIT_LABEL, type="primary", **stretch(st.form_submit_button))
 
     pending = state.take_pending()
     if pending:
@@ -112,24 +127,79 @@ def _query_form(state: NotebookState) -> str | None:
     return None
 
 
-def _suggestions(state: NotebookState, outline: DocumentOutline, settings: Settings) -> None:
-    """Gợi ý rút ra từ chính tài liệu — người dùng chọn thay vì phải nhớ tên mục."""
+def _start_panel(state: NotebookState, outline: DocumentOutline, settings: Settings) -> None:
+    """Trước câu hỏi đầu tiên: gợi ý rút ra từ chính tài liệu và các cách hỏi.
+
+    Người dùng chọn thay vì phải nhớ tên mục (Nielsen: nhận ra thay vì nhớ lại).
+    """
     suggestions = outline.suggested_queries(settings.max_suggestions)
-    if not suggestions:
+    if suggestions:
+        components.render_html(components.section_label_html("Gợi ý từ tài liệu này"))
+        components.render_chips(suggestions, state.ask, key_prefix="nb_suggest")
+    else:
         components.render_html(
             components.note_html(
                 "Không nhận diện được tiêu đề đánh số nào trong tài liệu này, nên chưa "
                 "xem được theo mục. Hãy gõ vài từ khoá để tìm theo nội dung, hoặc thử “Hình 1”."
             )
         )
+    components.render_html(components.section_label_html("Các cách hỏi") + components.tips_html(TIPS))
+
+
+def _pager(state: NotebookState, outline: DocumentOutline, content: SectionContent) -> None:
+    """Nút sang mục trước và mục tiếp theo trong dàn ý, ở cuối một mục."""
+    position = components.section_position(outline.headings, content)
+    if position is None:
         return
-    components.render_html('<div class="nb-label">Gợi ý từ tài liệu này</div>')
-    components.render_buttons(suggestions, state.ask, key_prefix="nb_suggest")
+    previous = outline.headings[position - 1] if position > 0 else None
+    following = outline.headings[position + 1] if position + 1 < len(outline.headings) else None
+    if previous is None and following is None:
+        return
+
+    components.render_html(components.marker_html("pager"))
+    back, forward = st.columns(2, gap="small")
+    if previous is not None:
+        back.button(
+            components.plain_label(f"Mục trước: {previous.title}"),
+            key="nb_prev",
+            on_click=state.ask,
+            args=(previous.title,),
+            **stretch(st.button),
+        )
+    if following is not None:
+        forward.button(
+            components.plain_label(f"Mục tiếp: {following.title}"),
+            key="nb_next",
+            on_click=state.ask,
+            args=(following.title,),
+            **stretch(st.button),
+        )
 
 
-def _empty_state(state: NotebookState, settings: Settings) -> None:
-    """Màn hình đầu tiên: nói rõ ứng dụng làm gì và bước kế tiếp là gì."""
+def _empty_state(state: NotebookState, storage: NotebookStorage, settings: Settings) -> None:
+    """Màn hình đầu tiên: nói rõ ứng dụng làm gì, và đặt việc đầu tiên (tải tệp) ngay giữa trang."""
     escape = components.escape
+    components.render_html(
+        '<div class="nb-hero">'
+        f'<div class="nb-title nb-title-large" role="heading" aria-level="1">{escape(settings.app_name)}</div>'
+        f'<p class="nb-lead">{escape(settings.tagline)}</p>'
+        "</div>"
+    )
+    uploads.render_uploader(state, storage, label="Tải tài liệu PDF của bạn lên")
+
+    if settings.sample_pdf.is_file():
+        components.render_html(
+            '<p class="nb-sample-note">Chưa có sẵn PDF? Dùng bài đọc mẫu 2 trang về thuật toán '
+            "tìm kiếm nhị phân, do dự án tự soạn.</p>"
+        )
+        st.button(
+            "Dùng thử với tài liệu mẫu",
+            key="nb_use_sample",
+            type="primary",
+            on_click=state.add_source,
+            args=(Source(name=settings.sample_pdf.name, path=str(settings.sample_pdf)),),
+        )
+
     steps = "".join(
         '<li class="nb-step">'
         f'<div class="nb-step-number" aria-hidden="true">{number}</div>'
@@ -139,23 +209,5 @@ def _empty_state(state: NotebookState, settings: Settings) -> None:
         for number, (title, text) in enumerate(STEPS, start=1)
     )
     components.render_html(
-        '<div class="nb-header">'
-        f'<div class="nb-title" role="heading" aria-level="1">{escape(settings.app_name)}</div>'
-        f'<p class="nb-lead">{escape(settings.tagline)}</p>'
-        "</div>"
-        f'<ol class="nb-steps">{steps}</ol>'
+        components.section_label_html("Cách dùng") + f'<ol class="nb-steps" aria-label="Cách dùng">{steps}</ol>'
     )
-
-    if settings.sample_pdf.is_file():
-        st.button(
-            "Dùng thử với tài liệu mẫu",
-            key="nb_use_sample",
-            type="primary",
-            on_click=state.add_source,
-            args=(Source(name=settings.sample_pdf.name, path=str(settings.sample_pdf)),),
-        )
-        components.render_html(
-            '<p class="nb-caption" style="margin-top:0.5rem">'
-            "Tài liệu mẫu: bài đọc 2 trang về thuật toán tìm kiếm nhị phân, do dự án tự soạn."
-            "</p>"
-        )
