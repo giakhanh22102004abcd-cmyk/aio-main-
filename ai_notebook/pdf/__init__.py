@@ -12,7 +12,7 @@ Tầng này không biết gì về Streamlit. Thứ tự phụ thuộc bên tron
 from .document import PageBlock, PdfDocument, PdfError, Row, clear_analysis_cache
 from .figures import find_figure, list_figure_numbers
 from .interleave import build_section_content
-from .search import SearchIndex, collect_passages, search_document, titles_containing
+from .search import SearchIndex, asks_question, collect_passages, search_document, titles_containing
 from .sections import detect_headings, find_section, primary_headings, suggest_headings
 from .toc import extract_toc
 
@@ -22,6 +22,7 @@ __all__ = [
     "PdfError",
     "Row",
     "SearchIndex",
+    "asks_question",
     "build_section_content",
     "clear_analysis_cache",
     "collect_passages",

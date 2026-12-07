@@ -23,8 +23,19 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
   (`?phien=…`), trạng thái được ghi vào `notebook.json` trong thư mục của phiên
   (ghi nguyên tử). Mã phiên lạ hoặc sai dạng thì mở notebook trống; chỉ nạp lại
   tệp nằm trong thư mục của phiên hoặc là tài liệu mẫu.
-- **Đo chất lượng tìm kiếm:** `scripts/evaluate.py` chạy 60 câu hỏi có nhãn qua
-  `NotebookService.answer`; kết quả và giới hạn ở `docs/BENCHMARK.md`.
+- **Đo chất lượng tìm kiếm:** `scripts/evaluate.py` chạy 83 câu hỏi có nhãn qua
+  `NotebookService.answer`; kết quả và giới hạn ở `docs/BENCHMARK.md`. Trong đó
+  có 23 câu hỏi như khi nói chuyện trên sổ tay mẫu, gửi nguyên văn không có
+  “tìm:”, thêm sau khi dùng thử và viết trước khi sửa phần tìm kiếm.
+- **Hỏi như khi nói chuyện:** tìm theo nội dung bỏ qua từ để hỏi (“được”, “bao
+  nhiêu”, “thế nào”, “gì”, “không”…) khi câu còn từ khác. Trước đây các từ này
+  vẫn tính vào quy tắc phải khớp quá nửa số từ, nên “được nghỉ phép bao nhiêu
+  ngày” không ra kết quả. Trên 20 câu hỏi kiểu này: số câu có đoạn liên quan
+  trong 5 kết quả đầu tăng từ 6 lên 12, Recall@5 từ 0,300 lên 0,562, MRR từ
+  0,300 lên 0,504. Các câu cũ không kém đi (tìm mục 25/26; “tìm:” Recall@5 0,642
+  lên 0,660, MRR 0,796). Đổi lại, câu hỏi mà tài liệu không có đáp án dễ nhận
+  vài đoạn gần giống hơn (0/3 câu không nhận đoạn nào, trước là 2/3); câu trả lời
+  cho câu hỏi kiểu này nhắc người dùng đọc kỹ vì ứng dụng chỉ so theo chữ.
 
 ### Thêm mới — kiểm tra trên trình duyệt thật
 
@@ -51,8 +62,7 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
   từ PDF”, “phiên”). Màn hình chào thêm dòng “Chưa làm được”, nói bằng lời thường
   những gì ứng dụng chưa làm: câu hỏi dài, từ đồng nghĩa, bản scan, hỏi nhiều tài
   liệu một lúc. Khi không tìm thấy, ứng dụng nhắc gõ ngắn hơn (tên mục hoặc 2–3
-  từ khoá): tự dùng thử cho thấy câu hỏi kiểu “được nghỉ phép bao nhiêu ngày”
-  không ra kết quả.
+  từ khoá).
 - Nút “Hiện thông tin kỹ thuật” không còn hiện cho người dùng; chỉ có khi chạy
   với `AI_NOTEBOOK_DEV=1`.
 - Chạy được với Streamlit mới (đã thử 1.68): ô tải tệp của bản mới đổi cấu trúc
@@ -79,7 +89,7 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
 - Nút **"Mục trước" / "Mục tiếp"** cuối mỗi mục để đọc liền một mạch.
 - Ca kiểm thử cho giao diện: bảng màu, hàng nút gợi ý, xác định mục đang đọc,
   tải tệp, nút mục trước/tiếp, dòng nguồn, tải lại trang, sổ tay mẫu. Tổng hiện
-  nay: 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 %.
+  nay: 507 ca (506 đạt, 1 bỏ qua), độ phủ dòng 96,6 %.
 - Ảnh chụp màn hình mới trong README và `docs/DESIGN_REFERENCES.md`.
 
 ## 2.0.0 — 2026-12-04

@@ -33,6 +33,20 @@ def test_question_file_covers_both_kinds_with_and_without_answers(evaluate):
     questions = evaluate.load_questions().questions
     kinds = {(question.kind, question.answerable) for question in questions}
     assert kinds == {(kind, answerable) for kind in ("section", "search") for answerable in (True, False)}
+    asked = [question for question in questions if question.plain]  # hỏi như khi nói chuyện, không có "tìm:"
+    assert asked and {question.kind for question in asked} == {"search"}
+    assert {question.answerable for question in asked} == {True, False}
+
+
+def test_plain_questions_must_be_content_questions(evaluate, tmp_path):
+    broken = tmp_path / "questions.json"
+    broken.write_text(
+        '{"variants": {"x": "X"}, "questions": [{"id": "q2", "document": "sample", "kind": "section",'
+        ' "variant": "x", "query": "4", "section": null, "plain": true}]}',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="q2.*plain"):
+        evaluate.load_questions(broken)
 
 
 def test_question_file_errors_name_the_question(evaluate, tmp_path):

@@ -10,7 +10,8 @@ Bộ câu hỏi nằm trong ``scripts/evaluate_questions.json``; mỗi câu ghi 
 đúng. Câu hỏi đi qua ``NotebookService.answer`` — đúng đường đi của một câu hỏi
 thật — trên ba tài liệu: tài liệu mẫu trong ``samples/`` và hai tài liệu dựng
 bằng mã của bộ kiểm thử (``tests/conftest.py``, cần pytest trong
-``requirements-dev.txt``).
+``requirements-dev.txt``), cùng sổ tay nhân viên mẫu cho các câu hỏi như khi nói
+chuyện.
 
 Hai loại câu hỏi, hai cách chấm:
 
@@ -19,6 +20,9 @@ Hai loại câu hỏi, hai cách chấm:
 * **Theo nội dung** ("tìm: đệ quy"): nhãn là các đoạn văn liên quan. Phép đo là
   Recall@5 (tỉ lệ đoạn liên quan nằm trong 5 kết quả đầu) và MRR (trung bình của
   1/hạng của kết quả liên quan đầu tiên; 0 nếu không có).
+* **Hỏi như khi nói chuyện** ("được nghỉ phép bao nhiêu ngày"): chấm như tìm theo
+  nội dung, nhưng câu hỏi được gửi nguyên văn, không có "tìm:". Nếu ứng dụng mở
+  một mục thay vì đưa ra đoạn văn, câu đó tính là không có kết quả.
 
 Câu hỏi mà tài liệu không có đáp án được chấm riêng: đúng khi ứng dụng không mở
 mục nào (theo tên mục) hoặc không trả về đoạn nào (theo nội dung).
@@ -68,6 +72,7 @@ DOCUMENT_NAMES = {
     "sample": "Tài liệu mẫu `samples/binary-search-algorithm.pdf` (tiếng Việt)",
     "synthetic": "`build_synthetic_pdf` trong `tests/conftest.py` (tiếng Anh, mục cấp I/I.1, hình, khung mã, ghi chú)",
     "toc": "`build_toc_pdf` trong `tests/conftest.py` (có trang mục lục)",
+    "handbook": "Tài liệu mẫu `samples/so-tay-nhan-vien-mau.pdf` (sổ tay nhân viên của một công ty hư cấu, tiếng Việt)",
 }
 
 
@@ -90,6 +95,8 @@ class Question:
     section: str | None = None
     #: Theo nội dung: mỗi phần tử là một trích đoạn chỉ có trong đúng một đoạn liên quan.
     relevant: tuple[str, ...] = ()
+    #: Theo nội dung: gửi nguyên văn như khi nói chuyện, không thêm tiền tố "tìm:".
+    plain: bool = False
 
     @property
     def answerable(self) -> bool:
@@ -119,6 +126,7 @@ def load_questions(path: Path = QUESTIONS_FILE) -> QuestionSet:
             query=item["query"],
             section=item.get("section"),
             relevant=tuple(item.get("relevant", ())),
+            plain=bool(item.get("plain", False)),
         )
         problem = ""
         if question.id in seen:
@@ -133,6 +141,8 @@ def load_questions(path: Path = QUESTIONS_FILE) -> QuestionSet:
             problem = "thiếu 'relevant' (ghi [] nếu tài liệu không có đoạn nào)"
         elif question.kind not in (SECTION, SEARCH):
             problem = f"loại “{question.kind}” không hợp lệ"
+        elif question.plain and question.kind != SEARCH:
+            problem = "'plain' chỉ dùng cho câu hỏi theo nội dung"
         if problem:
             raise ValueError(f"{path.name}, câu {question.id}: {problem}")
         seen.add(question.id)
@@ -152,6 +162,7 @@ def build_documents(directory: Path) -> dict[str, Path]:
         "sample": Settings().sample_pdf,
         "synthetic": builders.build_synthetic_pdf(directory / "synthetic.pdf"),
         "toc": builders.build_toc_pdf(directory / "with-toc.pdf"),
+        "handbook": Settings().handbook_pdf,
     }
 
 
@@ -266,6 +277,8 @@ class SearchResult:
     ranked: tuple[int, ...]
     #: Vị trí các đoạn liên quan theo nhãn.
     relevant: frozenset[int]
+    #: Tiêu đề của mục ứng dụng đã mở thay vì đưa ra đoạn văn (chỉ với câu hỏi gửi nguyên văn).
+    opened: str | None = None
 
     def recall(self, k: int = K) -> float:
         """Tỉ lệ đoạn liên quan có trong ``k`` kết quả đầu (0 nếu câu hỏi không có đoạn liên quan)."""
@@ -314,8 +327,10 @@ def evaluate(questions: Sequence[Question], documents: Mapping[str, Path], work_
             results.append(SectionResult(question, opened, answer.kind, len(answer.hits)))
         else:
             relevant = corpus.resolve(question)
-            answer = service.answer(pdf, SEARCH_PREFIX + question.query, image_dir)
-            results.append(SearchResult(question, corpus.locate(answer.hits), relevant))
+            query = question.query if question.plain else SEARCH_PREFIX + question.query
+            answer = service.answer(pdf, query, image_dir)
+            opened = answer.section.title if answer.kind is AnswerKind.SECTION and answer.section else None
+            results.append(SearchResult(question, corpus.locate(answer.hits), relevant, opened))
     return results
 
 
@@ -375,6 +390,9 @@ def _explain(result: Result) -> str:
             got = "không mở mục nào"
         wanted = f"“{question.section}”" if question.section else "không mở mục nào"
         return f"cần {wanted}; ứng dụng {got}"
+    if result.opened is not None:
+        wanted = "không có kết quả" if not result.relevant else f"{len(result.relevant)} đoạn liên quan"
+        return f"cần: {wanted}; ứng dụng mở mục “{result.opened}” thay vì đưa ra đoạn văn"
     if not result.relevant:
         return "cần: không có kết quả; ứng dụng " + (
             f"trả về {len(result.ranked)} đoạn" if result.ranked else "không trả về đoạn nào"
@@ -390,8 +408,11 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
     sections, searches = _split(results)
     named_sections = [result for result in sections if result.question.answerable]
     named_searches = [result for result in searches if result.question.answerable]
+    typed = [result for result in named_searches if not result.question.plain]
+    asked = [result for result in named_searches if result.question.plain]
     absent_sections = [result for result in sections if not result.question.answerable]
-    absent_searches = [result for result in searches if not result.question.answerable]
+    absent_typed = [result for result in searches if not result.question.answerable and not result.question.plain]
+    absent_asked = [result for result in searches if not result.question.answerable and result.question.plain]
     section_correct = sum(result.correct for result in named_sections)
     variants = question_set.variants
 
@@ -406,14 +427,32 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
         "| --- | ---: | ---: |",
         f"| Mở đúng mục (top-1), câu hỏi theo tên mục | {len(named_sections)} | "
         f"{_ratio(section_correct, len(named_sections))} |",
-        f"| Recall@{K}, tìm theo nội dung | {len(named_searches)} | "
-        f"{_decimal(_mean([result.recall() for result in named_searches]))} |",
-        f"| MRR, tìm theo nội dung | {len(named_searches)} | "
-        f"{_decimal(_mean([result.reciprocal_rank for result in named_searches]))} |",
+        f"| Recall@{K}, tìm theo nội dung (gõ “{SEARCH_PREFIX.strip()}”) | {len(typed)} | "
+        f"{_decimal(_mean([result.recall() for result in typed]))} |",
+        f"| MRR, tìm theo nội dung (gõ “{SEARCH_PREFIX.strip()}”) | {len(typed)} | "
+        f"{_decimal(_mean([result.reciprocal_rank for result in typed]))} |",
+    ]
+    if asked:
+        lines += [
+            f"| Recall@{K}, hỏi như khi nói chuyện | {len(asked)} | "
+            f"{_decimal(_mean([result.recall() for result in asked]))} |",
+            f"| MRR, hỏi như khi nói chuyện | {len(asked)} | "
+            f"{_decimal(_mean([result.reciprocal_rank for result in asked]))} |",
+            f"| Hỏi như khi nói chuyện: có kết quả liên quan trong {K} kết quả đầu | {len(asked)} | "
+            f"{_ratio(sum(result.first_relevant_rank is not None for result in asked), len(asked))} |",
+        ]
+    lines += [
         f"| Tên mục không có trong tài liệu: không mở nhầm mục | {len(absent_sections)} | "
         f"{_ratio(sum(result.correct for result in absent_sections), len(absent_sections))} |",
-        f"| Nội dung không có trong tài liệu: không trả về đoạn nào | {len(absent_searches)} | "
-        f"{_ratio(sum(result.correct for result in absent_searches), len(absent_searches))} |",
+        f"| Nội dung không có trong tài liệu: không trả về đoạn nào | {len(absent_typed)} | "
+        f"{_ratio(sum(result.correct for result in absent_typed), len(absent_typed))} |",
+    ]
+    if absent_asked:
+        lines.append(
+            f"| Hỏi như khi nói chuyện, tài liệu không có đáp án: không trả về đoạn nào | {len(absent_asked)} | "
+            f"{_ratio(sum(result.correct for result in absent_asked), len(absent_asked))} |"
+        )
+    lines += [
         "",
         "### Theo kiểu câu hỏi",
         "",
@@ -464,7 +503,8 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
         "### Cách đo",
         "",
         "- Mỗi câu hỏi đi qua `NotebookService.answer`, như khi người dùng gõ trong ô hỏi. "
-        f"Câu theo nội dung được gửi kèm tiền tố “{SEARCH_PREFIX.strip()}”.",
+        f"Câu theo nội dung được gửi kèm tiền tố “{SEARCH_PREFIX.strip()}”; câu hỏi như khi nói chuyện được gửi "
+        "nguyên văn, và nếu ứng dụng mở một mục thay vì đưa ra đoạn văn thì câu đó tính là không có kết quả.",
         "- Theo tên mục: đúng khi ứng dụng mở đúng mục ghi trong nhãn (ứng dụng chỉ mở một mục, nên đây là top-1).",
         f"- Theo nội dung: nhãn là các đoạn văn liên quan. Recall@{K} là tỉ lệ đoạn liên quan nằm trong {K} kết quả "
         "đầu (ứng dụng trả về tối đa "
@@ -487,6 +527,9 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
         "- Nhãn do chính phía phát triển ứng dụng soạn, một lượt, không có người chấm độc lập. Câu hỏi được viết khi "
         "đã biết nội dung tài liệu nên phần lớn dùng đúng từ ngữ của văn bản. Các kiểu “gõ sai một chữ cái” và "
         "“diễn đạt khác văn bản” được đưa vào dù biết trước là điểm yếu của so khớp theo từ.",
+        "- Nhóm “hỏi như khi nói chuyện” (trên sổ tay nhân viên mẫu) được thêm ngày 2026-12-07, sau khi dùng thử "
+        "thấy câu hỏi dài không ra kết quả. Câu hỏi và nhãn được viết một lượt trước khi sửa phần tìm kiếm và "
+        "giữ nguyên sau đó; người viết đã biết nội dung sổ tay.",
         "",
         "Chạy lại: `python scripts/evaluate.py --details` để xem kết quả từng câu; "
         "thêm `--output docs/BENCHMARK.md` để ghi lại phần này.",

@@ -14,6 +14,7 @@
     "dung_tu": "Từ khoá đúng như trong văn bản",
     "ma_nguon": "Mã nguồn, ký hiệu",
     "dien_dat_khac": "Diễn đạt khác văn bản",
+    "hoi_tu_nhien": "Hỏi như khi nói chuyện",
     "khong_co": "Tài liệu không có đáp án"
   },
   "questions": [
@@ -77,6 +78,30 @@
     {"id": "tim-28", "document": "sample", "kind": "search", "variant": "khong_co", "query": "cây nhị phân cân bằng", "relevant": []},
     {"id": "tim-29", "document": "sample", "kind": "search", "variant": "khong_co", "query": "bảng băm", "relevant": []},
     {"id": "tim-30", "document": "synthetic", "kind": "search", "variant": "khong_co", "query": "Demo Course Notes", "relevant": []},
-    {"id": "tim-31", "document": "synthetic", "kind": "search", "variant": "khong_co", "query": "example.org", "relevant": []}
+    {"id": "tim-31", "document": "synthetic", "kind": "search", "variant": "khong_co", "query": "example.org", "relevant": []},
+
+    {"id": "hoi-01", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "được nghỉ phép bao nhiêu ngày", "relevant": ["Nhân viên làm đủ 12 tháng được 12 ngày phép năm"]},
+    {"id": "hoi-02", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "một năm có bao nhiêu ngày phép", "relevant": ["Nhân viên làm đủ 12 tháng được 12 ngày phép năm"]},
+    {"id": "hoi-03", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "xin nghỉ phép như thế nào", "relevant": ["Cách xin nghỉ phép", "Gửi đơn trên ứng dụng nội bộ ít nhất 3 ngày", "Nghỉ liên tục từ 5 ngày trở lên", "Quản lý trực tiếp duyệt hoặc từ chối"]},
+    {"id": "hoi-04", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "phép năm chưa dùng hết thì sao", "relevant": ["Phép chưa dùng hết", "Ngày phép chưa dùng được chuyển sang năm sau"]},
+    {"id": "hoi-05", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "quên chấm công thì phải làm gì", "relevant": ["Quên chấm công: gửi yêu cầu bổ sung"]},
+    {"id": "hoi-06", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "đi làm muộn thì báo cho ai", "relevant": ["Đến muộn quá 15 phút"]},
+    {"id": "hoi-07", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "mấy giờ bắt đầu làm việc", "relevant": ["Giờ làm việc: 8:30"]},
+    {"id": "hoi-08", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "nghỉ ốm có cần giấy bác sĩ không", "relevant": ["Nghỉ ốm: báo quản lý trước 9:00"]},
+    {"id": "hoi-09", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "cưới vợ được nghỉ mấy ngày", "relevant": ["Bản thân kết hôn: nghỉ 3 ngày"]},
+    {"id": "hoi-10", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "có được làm ở nhà không", "relevant": ["được làm việc từ xa tối đa 2 ngày mỗi tuần"]},
+    {"id": "hoi-11", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "một tuần được làm từ xa mấy ngày", "relevant": ["được làm việc từ xa tối đa 2 ngày mỗi tuần"]},
+    {"id": "hoi-12", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "đi công tác ở khách sạn được bao nhiêu tiền một đêm", "relevant": ["Khách sạn: tối đa 900.000 đồng/đêm"]},
+    {"id": "hoi-13", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "tiền ăn khi đi công tác là bao nhiêu", "relevant": ["Phụ cấp ăn uống: 250.000 đồng"]},
+    {"id": "hoi-14", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "hoàn ứng cần những giấy tờ gì", "relevant": ["Nộp đề nghị hoàn ứng kèm hoá đơn", "Hoá đơn từ 200.000 đồng trở lên"]},
+    {"id": "hoi-15", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "bao lâu thì được thanh toán hoàn ứng", "relevant": ["Kế toán thanh toán vào kỳ lương gần nhất"]},
+    {"id": "hoi-16", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "mật khẩu phải dài bao nhiêu ký tự", "relevant": ["Mật khẩu dài ít nhất 12 ký tự"]},
+    {"id": "hoi-17", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "mất laptop thì làm gì", "relevant": ["Nghi bị lộ dữ liệu hoặc mất thiết bị", "mất mát do bất cẩn được xem xét bồi thường"]},
+    {"id": "hoi-18", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "một năm được đánh giá mấy lần", "relevant": ["Mỗi nhân viên được đánh giá hai lần một năm"]},
+    {"id": "hoi-19", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "nghỉ việc thì có phải trả lại máy tính không", "relevant": ["Khi nghỉ việc, nhân viên hoàn trả thiết bị"]},
+    {"id": "hoi-20", "document": "handbook", "kind": "search", "plain": true, "variant": "hoi_tu_nhien", "query": "hỏi về hợp đồng thì gửi email cho ai", "relevant": ["Nhân sự (phép, chấm công, hợp đồng)"]},
+    {"id": "hoi-21", "document": "handbook", "kind": "search", "plain": true, "variant": "khong_co", "query": "có được làm thêm giờ không", "relevant": []},
+    {"id": "hoi-22", "document": "handbook", "kind": "search", "plain": true, "variant": "khong_co", "query": "lương tháng 13 được bao nhiêu", "relevant": []},
+    {"id": "hoi-23", "document": "handbook", "kind": "search", "plain": true, "variant": "khong_co", "query": "công ty có chỗ gửi xe miễn phí không", "relevant": []}
   ]
 }

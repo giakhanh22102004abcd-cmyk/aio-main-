@@ -158,6 +158,12 @@ idf(t)     = ln(1 + (N − n_t + 0,5) / (n_t + 0,5))
 - *Không dùng danh sách từ dừng.* Tiếng Việt là ngôn ngữ đơn âm tiết: "là",
   "của" vô nghĩa khi đứng riêng nhưng là một phần của cụm cần tìm. IDF đã tự hạ
   điểm các từ quá phổ biến.
+- *Chỉ bỏ từ để hỏi.* "được nghỉ phép bao nhiêu ngày" chỉ tìm "nghỉ phép ngày":
+  "bao nhiêu", "thế nào", "gì", "không"… hiếm khi có trong văn bản, nên nếu tính
+  chúng thì quy tắc quá bán (dưới đây) loại mất đoạn cần tìm. Từ đơn chỉ bị bỏ khi
+  gõ đúng dạng có dấu ("là", không phải "lá"); câu gõ không dấu chỉ bỏ cụm như
+  "bao nhieu". Câu chỉ toàn từ để hỏi thì giữ nguyên. Danh sách nằm trong
+  `QUESTION_WORDS` và `QUESTION_PHRASES` của `pdf/search.py`.
 
 **Lọc nhiễu:**
 

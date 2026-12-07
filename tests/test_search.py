@@ -16,6 +16,7 @@ from ai_notebook.pdf.search import (
     B,
     Passage,
     QueryTerm,
+    asks_question,
     make_excerpt,
     parse_query,
     titles_containing,
@@ -85,6 +86,52 @@ class TestParseQuery:
 
     def test_empty_query_has_no_terms(self):
         assert parse_query("  ?! ") == []
+
+
+class TestQuestionWords:
+    """Câu hỏi kiểu nói chuyện: bỏ từ để hỏi, giữ từ nội dung."""
+
+    @staticmethod
+    def _keys(query: str) -> list[str]:
+        return [term.key for term in parse_query(query)]
+
+    @pytest.mark.parametrize(
+        ("query", "keys"),
+        [
+            ("được nghỉ phép bao nhiêu ngày", ["nghi", "phep", "ngay"]),
+            ("xin nghỉ phép như thế nào", ["xin", "nghi", "phep"]),
+            ("mật khẩu phải dài bao nhiêu ký tự?", ["mat", "khau", "phai", "dai", "ky", "tu"]),
+            ("nghỉ ốm có cần giấy bác sĩ không", ["nghi", "om", "can", "giay", "bac", "si"]),
+            ("đi làm muộn thì báo cho ai", ["di", "lam", "muon", "bao", "cho"]),
+        ],
+    )
+    def test_question_words_are_dropped(self, query, keys):
+        assert self._keys(query) == keys
+
+    def test_without_accents_only_phrases_are_dropped(self):
+        # "duoc" có thể là "được" hay "dược": không đoán; "bao nhieu" thì không nhầm được.
+        assert self._keys("duoc nghi phep bao nhieu ngay") == ["duoc", "nghi", "phep", "ngay"]
+        assert self._keys("embedding la gi") == ["embedding"]
+
+    def test_look_alikes_with_other_accents_are_kept(self):
+        assert self._keys("lá cây") == ["la", "cay"]  # "lá", không phải "là"
+        assert self._keys("thẻ nào") == ["the"]  # chỉ "nào" là từ để hỏi
+
+    def test_a_query_of_question_words_only_is_kept_whole(self):
+        assert self._keys("là gì") == ["la", "gi"]
+        assert self._keys("bao nhiêu") == ["bao", "nhieu"]
+
+    def test_tells_questions_from_keywords(self):
+        assert asks_question("được nghỉ phép bao nhiêu ngày")
+        assert not asks_question("nghỉ phép năm")
+        assert not asks_question("là gì")  # không còn từ nội dung nào
+
+    def test_conversational_question_finds_the_passage(self):
+        index = _index("Nhân viên được 12 ngày phép năm.", "Giờ làm việc từ 8:30 đến 17:30.")
+        # Trước đây "được", "bao", "nhiêu" cũng tính vào ngưỡng đa số: 3/6 từ có mặt, không đủ.
+        assert _texts(index.search("được nghỉ phép bao nhiêu ngày")) == ["Nhân viên được 12 ngày phép năm."]
+        hit = index.search("được nghỉ phép bao nhiêu ngày")[0]
+        assert _marked(hit) == ["ngày", "phép"]  # từ để hỏi không được tô sáng
 
 
 # --------------------------------------------------------------------------- #

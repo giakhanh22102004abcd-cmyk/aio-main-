@@ -6,9 +6,9 @@
 
 [Bài viết đầy đủ trên Notion](https://www.notion.so/42dadf769ce0812ebdd7cdb391ffc5a1) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
 
-| **25/26** | **~4 ms** | **494** | **0** |
+| **25/26** | **~4 ms** | **507** | **0** |
 |:---:|:---:|:---:|:---:|
-| câu hỏi theo tên mục mở đúng mục | tìm kiếm, tài liệu 200 trang | ca kiểm thử, độ phủ 96,5 % | lời gọi mô hình ngôn ngữ |
+| câu hỏi theo tên mục mở đúng mục | tìm kiếm, tài liệu 200 trang | ca kiểm thử, độ phủ 96,6 % | lời gọi mô hình ngôn ngữ |
 
 </div>
 
@@ -25,10 +25,10 @@ Nhân viên hỏi một quy định hay một mục trong tài liệu PDF dài (
 | | |
 | --- | --- |
 | **Việc đang làm tay** | Mở PDF, dùng Ctrl+F hoặc cuộn qua từng trang; hoặc hỏi đồng nghiệp, bộ phận Nhân sự |
-| **Đầu vào** | Một hay nhiều tệp PDF có lớp chữ (tối đa 50 MB mỗi tệp) và một câu hỏi: tên mục (`3. Nghỉ phép năm`, `nghỉ phép`), `Mục lục`, `Hình 2`, hoặc vài từ khoá (`hoàn ứng`) |
+| **Đầu vào** | Một hay nhiều tệp PDF có lớp chữ (tối đa 50 MB mỗi tệp) và một câu hỏi: tên mục (`3. Nghỉ phép năm`, `nghỉ phép`), `Mục lục`, `Hình 2`, vài từ khoá (`hoàn ứng`), hoặc hỏi như khi nói chuyện (`được nghỉ phép bao nhiêu ngày`) |
 | **Đầu ra** | Nguyên văn phần tương ứng, đúng thứ tự bản gốc, kèm dòng nguồn `Nguồn “tệp.pdf”, trang 2, mục “6. …”`. Không có trong tài liệu: “Không tìm thấy” và các mục gần nhất để bấm |
 | **Cách dùng** | Mở trang web, thả tệp PDF vào ô giữa trang, gõ câu hỏi rồi nhấn Enter, hoặc bấm một gợi ý lấy từ dàn ý. Người dùng không cài gì. Tải lại trang hay mở lại đường dẫn trong 24 giờ vẫn còn notebook |
-| **Kết quả đo được** | Mở đúng mục ở 25/26 câu hỏi theo tên mục; tìm theo nội dung đạt Recall@5 0,642 và MRR 0,796 trên 27 câu; từ câu hỏi thứ hai, tìm trên tài liệu 200 trang mất khoảng 4 ms. Bộ câu hỏi và giới hạn của nó: [docs/BENCHMARK.md](docs/BENCHMARK.md) |
+| **Kết quả đo được** | Mở đúng mục ở 25/26 câu hỏi theo tên mục; tìm theo nội dung đạt Recall@5 0,660 và MRR 0,796 trên 27 câu; hỏi như khi nói chuyện: 12/20 câu có đoạn trả lời trong 5 kết quả đầu (trước lần sửa gần nhất: 6/20); từ câu hỏi thứ hai, tìm trên tài liệu 200 trang mất khoảng 4 ms. Bộ câu hỏi và giới hạn của nó: [docs/BENCHMARK.md](docs/BENCHMARK.md) |
 | **Dùng vào** | Tra quy định nội bộ, hướng dẫn nhân viên mới, đọc nhanh tài liệu kỹ thuật và bài giảng. Tài liệu được xử lý ngay trên máy chủ chạy ứng dụng, không gửi cho dịch vụ bên ngoài; có Dockerfile để chạy trong mạng nội bộ |
 
 Màn hình chào có hai tài liệu mẫu do dự án tự soạn để thử ngay: **sổ tay nhân viên** của một công ty hư cấu (10 mục: giờ làm việc, nghỉ phép, công tác phí, bảo mật…) và một **bài giảng** về tìm kiếm nhị phân (có khung mã).
@@ -37,6 +37,7 @@ Màn hình chào có hai tài liệu mẫu do dự án tự soạn để thử n
 Gõ:  nghỉ phép       →  mục “3. Nghỉ phép năm” nguyên văn · Nguồn “so-tay-nhan-vien-mau.pdf”, trang 1, mục “3. Nghỉ phép năm”
 Gõ:  hoàn ứng        →  mục “6. Công tác phí và hoàn ứng chi phí” · trang 2
 Gõ:  nghỉ thai sản   →  Không tìm thấy (sổ tay mẫu không có quy định này; ứng dụng không tự viết thêm)
+Gõ:  được nghỉ phép bao nhiêu ngày  →  các đoạn khớp nhất, có “được 12 ngày phép năm”, kèm lời nhắc đọc kỹ
 ```
 
 **Mục tiêu kỹ thuật.**
@@ -58,12 +59,13 @@ Gõ:  nghỉ thai sản   →  Không tìm thấy (sổ tay mẫu không có quy
 
 | Hạng mục | Kết quả |
 |---|---|
-| Mở đúng mục theo tên (60 câu hỏi có nhãn, 26 câu loại này) | 25/26 = 96,2 %, kể cả gõ không dấu, sai dấu, sai một chữ cái |
-| Tìm theo nội dung (27 câu) | Recall@5 0,642 · MRR 0,796 |
-| Câu hỏi không có trong tài liệu (7 câu) | 6/7 câu được báo đúng là không có; 1 câu vẫn nhận 2 đoạn chỉ trùng từ |
+| Mở đúng mục theo tên (83 câu hỏi có nhãn, 26 câu loại này) | 25/26 = 96,2 %, kể cả gõ không dấu, sai dấu, sai một chữ cái |
+| Tìm theo nội dung, gõ “tìm:” (27 câu) | Recall@5 0,660 · MRR 0,796 |
+| Hỏi như khi nói chuyện, sổ tay mẫu (20 câu) | 12/20 câu có đoạn trả lời trong 5 kết quả đầu (trước khi bỏ từ để hỏi: 6/20) · Recall@5 0,562 · MRR 0,504 |
+| Câu hỏi không có trong tài liệu (10 câu) | 6/10 câu được báo đúng là không có; 4 câu vẫn nhận vài đoạn chỉ trùng từ, 3 trong số đó là câu hỏi kiểu nói chuyện |
 | Tìm theo nội dung, các lần sau | 0,8 ms (2 trang) · 4 ms (200 trang) |
 | Mở tài liệu 200 trang | khoảng 1 giây |
-| Kiểm thử | 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 % |
+| Kiểm thử | 507 ca (506 đạt, 1 bỏ qua), độ phủ dòng 96,6 % |
 | Giao diện trên Chrome thật | 43 điều kiểm tra ở bề ngang máy tính và điện thoại cảm ứng, chạy trong CI |
 | CI | Lint; kiểm thử trên Linux và Windows, Python 3.10 và 3.12; phiên bản thấp nhất; giao diện trên Chrome với Streamlit thấp nhất và mới nhất; Docker health check |
 
@@ -74,8 +76,8 @@ Cách đo và từng câu chưa đạt: [docs/BENCHMARK.md](docs/BENCHMARK.md).
 **Giới hạn.**
 
 - Cần PDF có lớp văn bản, chưa có OCR; mục phải có tiêu đề đánh số (`1. Tên mục`, `III.2. Tên mục`).
-- Tìm theo từ khoá, chưa theo ý nghĩa: gõ sai một chữ cái (`embeding`) hoặc diễn đạt khác văn bản thường không ra kết quả.
-- Bộ câu hỏi đánh giá nhỏ (60 câu), do chính dự án soạn, trên các PDF tự dựng; chưa đo trên tài liệu thật của một doanh nghiệp.
+- Tìm theo từ khoá, chưa theo ý nghĩa: gõ sai một chữ cái (`embeding`) hoặc dùng từ khác văn bản (`làm ở nhà` thay cho `làm việc từ xa`) thường không ra kết quả; câu hỏi mà tài liệu không có đáp án vẫn có thể nhận vài đoạn chỉ trùng từ.
+- Bộ câu hỏi đánh giá nhỏ (83 câu), do chính dự án soạn, trên các PDF tự dựng; chưa đo trên tài liệu thật của một doanh nghiệp.
 - Chưa có đăng nhập: ai có đường dẫn chứa mã phiên đều mở được notebook đó trong 24 giờ.
 
 **Hướng tiếp theo.**
@@ -349,7 +351,7 @@ PowerShell chặn chạy script, dùng
 `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1` như ở phần
 [Bắt đầu nhanh](#bắt-đầu-nhanh).
 
-Bộ kiểm thử có 494 ca (493 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
+Bộ kiểm thử có 507 ca (506 đạt, 1 bỏ qua), độ phủ dòng 96,6 %, gồm ba lớp:
 
 - **Đơn vị** — xử lý chuỗi, nhận diện tiêu đề, phân loại khối, BM25, dựng HTML,
   trạng thái phiên, độ tương phản màu theo WCAG.
@@ -463,13 +465,14 @@ Cần `chromadb >= 0.5` — các bản 0.4.x không chạy được với NumPy 
   trang cùng khổ, nên dòng trong một cột hẹp có thể không được nối lại thành
   đoạn.
 - **Tìm theo từ khoá, chưa theo ý nghĩa.** "Đệ quy" không tìm ra đoạn chỉ viết
-  "hàm tự gọi lại chính nó". Tìm theo ý nghĩa cần mô hình tạo vector, chưa có
-  trong bản này.
+  "hàm tự gọi lại chính nó"; "cưới vợ" không tìm ra "kết hôn". Câu hỏi kiểu nói
+  chuyện chỉ được bỏ từ để hỏi, phần còn lại vẫn phải có chữ trong đoạn cần tìm.
+  Tìm theo ý nghĩa cần mô hình tạo vector, chưa có trong bản này.
 - **Bộ nhớ đệm nằm trong tiến trình**, không chia sẻ giữa nhiều máy chủ.
 - **Chưa có đăng nhập.** Notebook gắn với mã phiên trong đường dẫn; ai có đường
   dẫn đều mở được nó trong 24 giờ. Muốn dùng chung cho cả công ty cần thêm đăng
   nhập và phân quyền.
-- **Số đo chất lượng còn nhỏ.** 60 câu hỏi do chính dự án soạn, trên các PDF tự
+- **Số đo chất lượng còn nhỏ.** 83 câu hỏi do chính dự án soạn, trên các PDF tự
   dựng; chưa đo trên tài liệu thật của một doanh nghiệp (xem
   [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 

@@ -20,6 +20,7 @@ from ..models import Answer, AnswerKind, DocumentOutline, TocEntry
 from ..pdf import (
     PdfDocument,
     PdfError,
+    asks_question,
     build_section_content,
     detect_headings,
     extract_toc,
@@ -154,12 +155,15 @@ class NotebookService:
         if section is None:
             hits = search_document(doc, query, headings)
             if hits:  # không có mục tên như vậy, nhưng nội dung thì có
-                return Answer(
-                    kind=AnswerKind.SEARCH,
-                    query=query,
-                    message=f"Không có mục nào tên “{query}”. Dưới đây là các đoạn có nội dung khớp nhất.",
-                    hits=tuple(hits),
-                )
+                if asks_question(query):
+                    # Ứng dụng chỉ so theo chữ: nói rõ để người dùng tự kiểm lại câu trả lời.
+                    message = (
+                        f"Các đoạn khớp nhất với câu hỏi “{query}”. Ứng dụng so theo chữ, chưa hiểu nghĩa "
+                        "câu hỏi: hãy đọc kỹ trước khi dùng."
+                    )
+                else:
+                    message = f"Không có mục nào tên “{query}”. Dưới đây là các đoạn có nội dung khớp nhất."
+                return Answer(kind=AnswerKind.SEARCH, query=query, message=message, hits=tuple(hits))
             closest = suggest_headings(headings, query, limit=MAX_SUGGESTIONS)
             if not closest:  # không có gì gần giống: gợi ý các mục đầu tiên
                 closest = primary_headings(headings)[:MAX_SUGGESTIONS]

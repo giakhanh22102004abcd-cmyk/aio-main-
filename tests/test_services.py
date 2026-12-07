@@ -292,6 +292,12 @@ class TestHandbookSample:
         answer = service.answer(handbook_pdf, query, tmp_path)
         assert answer.kind is AnswerKind.SECTION and answer.section.title == section
 
+    def test_conversational_question_lists_passages_and_asks_to_check(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "được nghỉ phép bao nhiêu ngày", tmp_path)
+        assert answer.kind is AnswerKind.SEARCH
+        assert "so theo chữ" in answer.message and "Không có mục nào tên" not in answer.message
+        assert any("12 ngày phép năm" in hit.text for hit in answer.hits)
+
     def test_section_spanning_two_pages_keeps_its_text_in_order(self, service, handbook_pdf, tmp_path):
         section = service.answer(handbook_pdf, "7. Bảo mật thông tin", tmp_path).section
         assert section.page_span == (2, 3)

@@ -14,9 +14,14 @@ Hai quyết định riêng cho tiếng Việt:
 * **So khớp không dấu, ưu tiên đúng dấu.** Khoá so khớp là từ đã bỏ dấu, nên gõ
   "gia ma" vẫn tìm ra "giả mã". Nhưng nếu người dùng *có* gõ dấu ("mã") mà đoạn
   văn chỉ chứa một từ khác dấu ("mà"), điểm của từ đó bị giảm một nửa.
-* **Không dùng danh sách từ dừng.** Sau khi bỏ dấu, từ dừng và từ khoá trùng
-  nhau ("là"/"lá", "mà"/"mã"); idf của BM25 đã tự hạ điểm những từ xuất hiện ở
-  khắp nơi.
+* **Không dùng danh sách từ dừng, chỉ bỏ từ để hỏi.** Sau khi bỏ dấu, từ dừng và
+  từ khoá trùng nhau ("là"/"lá", "mà"/"mã"); idf của BM25 đã tự hạ điểm những từ
+  xuất hiện ở khắp nơi. Riêng từ để hỏi ("bao nhiêu", "thế nào", "gì", "không"…)
+  thì phải bỏ: chúng hiếm khi có trong văn bản nên làm câu hỏi kiểu nói chuyện
+  ("được nghỉ phép bao nhiêu ngày") không qua được ngưỡng "đa số từ phải có mặt".
+  Từ đơn chỉ bị bỏ khi người dùng gõ đúng dạng có dấu ("là", không phải "lá");
+  câu gõ không dấu chỉ bỏ các cụm như "bao nhieu". Nếu cả câu chỉ có từ để hỏi
+  thì giữ nguyên.
 
 Mô-đun không dùng thư viện ngoài và không biết gì về giao diện: kết quả là các
 ``SearchHit`` gồm trích đoạn và vị trí những từ cần tô sáng.
@@ -50,6 +55,30 @@ ACCENT_MISMATCH_WEIGHT = 0.5
 EXCERPT_CHARS = 260
 #: Phần ngữ cảnh giữ lại phía trước từ khớp đầu tiên của trích đoạn (ký tự).
 EXCERPT_LEAD = 60
+
+#: Từ đơn dựng câu hỏi (từ để hỏi, tiểu từ cuối câu), viết đúng dạng có dấu.
+QUESTION_WORDS = frozenset(
+    {"gì", "nào", "đâu", "mấy", "ai", "sao", "thì", "là", "có", "không", "được", "chưa"}
+    | {"nhỉ", "nhé", "ạ", "à", "ư", "hả", "vậy", "chứ"}
+)
+#: Cụm từ để hỏi; bỏ cả cụm, kể cả khi gõ không dấu ("bao nhieu").
+QUESTION_PHRASES = (
+    "bao nhiêu",
+    "bao lâu",
+    "bao giờ",
+    "như thế nào",
+    "thế nào",
+    "ra sao",
+    "làm sao",
+    "tại sao",
+    "vì sao",
+    "ở đâu",
+    "khi nào",
+    "lúc nào",
+    "là gì",
+    "làm gì",
+    "cái gì",
+)
 
 _WORD = re.compile(r"[^\W_]+")
 _WHITESPACE = re.compile(r"\s+")
@@ -113,12 +142,43 @@ class QueryTerm:
 
 
 def parse_query(query: str) -> list[QueryTerm]:
-    """Các từ khác nhau của câu hỏi, giữ thứ tự xuất hiện."""
+    """Các từ khác nhau của câu hỏi, giữ thứ tự xuất hiện, đã bỏ từ để hỏi."""
     terms: dict[str, QueryTerm] = {}
-    for word in words(_nfc(query)):
+    for word in content_words(list(words(_nfc(query)))):
         if word.key not in terms:
             terms[word.key] = QueryTerm(word.key, word.surface if word.surface != word.key else None)
     return list(terms.values())
+
+
+def content_words(found: Sequence[Word]) -> list[Word]:
+    """``found`` bỏ đi các từ để hỏi; nếu không còn từ nào thì giữ nguyên.
+
+    "được nghỉ phép bao nhiêu ngày" → "nghỉ phép ngày". Từ đơn chỉ bị bỏ khi câu
+    có gõ dấu và từ được gõ đúng dạng trong ``QUESTION_WORDS``; cụm từ thì gõ
+    không dấu cũng nhận ra.
+    """
+    typed_accents = any(not word.surface.isascii() for word in found)
+    dropped = [typed_accents and word.surface in QUESTION_WORDS for word in found]
+    for phrase in _PHRASES:
+        for start in range(len(found) - len(phrase) + 1):
+            if all(_typed_as(found[start + offset], form) for offset, form in enumerate(phrase)):
+                dropped[start : start + len(phrase)] = [True] * len(phrase)
+    kept = [word for word, drop in zip(found, dropped, strict=True) if not drop]
+    return kept or list(found)
+
+
+def asks_question(query: str) -> bool:
+    """Câu hỏi có từ để hỏi bên cạnh các từ nội dung ("được nghỉ phép bao nhiêu ngày")."""
+    found = list(words(_nfc(query)))
+    return len(content_words(found)) < len(found)
+
+
+def _typed_as(word: Word, form: Word) -> bool:
+    """``word`` là ``form`` gõ có dấu đúng như vậy, hoặc gõ không dấu."""
+    return word.surface == form.surface or word.surface == form.key
+
+
+_PHRASES = tuple(tuple(words(phrase)) for phrase in QUESTION_PHRASES)
 
 
 class SearchIndex:

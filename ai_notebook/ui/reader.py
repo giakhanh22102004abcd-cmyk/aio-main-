@@ -38,7 +38,8 @@ PURPOSE = (
     (
         "Đầu vào",
         "Tệp PDF xuất từ Word hay phần mềm soạn thảo (bôi đen chọn được chữ), "
-        "và một câu hỏi: tên mục, “Mục lục”, “Hình 2” hoặc vài từ khoá.",
+        "và một câu hỏi: tên mục, “Mục lục”, “Hình 2”, vài từ khoá hoặc hỏi như khi nói chuyện "
+        "(“được nghỉ phép bao nhiêu ngày”).",
     ),
     (
         "Đầu ra",
@@ -52,9 +53,10 @@ PURPOSE = (
     ),
     (
         "Chưa làm được",
-        "Chưa hiểu câu hỏi dài như khi nói chuyện, cũng chưa hiểu từ đồng nghĩa: gõ “nghỉ phép” "
-        "thay cho “được nghỉ phép bao nhiêu ngày”, gõ đúng chữ trong tài liệu (“làm việc từ xa”, "
-        "không phải “làm ở nhà”). Chưa đọc được ảnh chụp hay bản scan. Mỗi lần hỏi trên một tài liệu.",
+        "Chưa hiểu nghĩa câu hỏi, chỉ so theo chữ: câu hỏi cần có chữ đúng như trong tài liệu "
+        "(“làm việc từ xa”, không phải “làm ở nhà”), và khi tài liệu không có câu trả lời, ứng dụng "
+        "vẫn có thể đưa ra vài đoạn gần giống. Chưa đọc được ảnh chụp hay bản scan. "
+        "Mỗi lần hỏi trên một tài liệu.",
     ),
 )
 
