@@ -26,8 +26,10 @@ class Settings:
 
     #: Thư mục dữ liệu tạm: PDF đã tải lên và ảnh đã cắt. Có thể xoá bất cứ lúc nào.
     runtime_dir: Path = PROJECT_ROOT / "runtime"
-    #: Tài liệu mẫu cho nút "Dùng thử với tài liệu mẫu".
+    #: Tài liệu mẫu: bài giảng (nút "Bài giảng tìm kiếm nhị phân", dùng cả trong kiểm thử)…
     sample_pdf: Path = PROJECT_ROOT / "samples" / "binary-search-algorithm.pdf"
+    #: …và sổ tay nhân viên của một công ty hư cấu — tình huống dùng trong doanh nghiệp.
+    handbook_pdf: Path = PROJECT_ROOT / "samples" / "so-tay-nhan-vien-mau.pdf"
 
     #: Hệ số phóng khi cắt ảnh từ PDF (2.0 = 144 dpi, nét trên màn hình HiDPI).
     pdf_zoom: float = 2.0
@@ -47,6 +49,11 @@ class Settings:
     max_upload_mb: int = 50
     #: Dữ liệu của phiên không còn hoạt động quá số giờ này sẽ bị dọn.
     session_ttl_hours: float = 24.0
+
+    @property
+    def sample_pdfs(self) -> tuple[Path, ...]:
+        """Các tài liệu mẫu có thật trên đĩa (ứng dụng vẫn chạy khi thiếu tệp nào đó)."""
+        return tuple(path for path in (self.handbook_pdf, self.sample_pdf) if path.is_file())
 
     @property
     def sessions_dir(self) -> Path:

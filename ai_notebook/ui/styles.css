@@ -163,7 +163,7 @@
 
 /* ---- Ô tải tệp ------------------------------------------------------------
    Vùng thả tệp viền nét đứt — kiểu quen thuộc của mọi ứng dụng tải tệp. Chữ
-   tiếng Anh của Streamlit được thay bằng nhãn tiếng Việt khai báo trong theme.py. */
+   tiếng Anh gốc của Streamlit được i18n.js thay bằng tiếng Việt ngay trong trang. */
 
 .stApp [data-testid="stFileUploaderDropzone"] {
   background: var(--nb-background);
@@ -180,30 +180,20 @@
 [data-testid="stFileUploaderDropzoneInstructions"] > span {
   color: var(--nb-accent);
 }
-[data-testid="stFileUploaderDropzoneInstructions"] > div > span,
-[data-testid="stFileUploaderDropzoneInstructions"] > div > small {
-  display: none;
-}
-[data-testid="stFileUploaderDropzoneInstructions"] > div::before {
-  content: var(--nb-upload-title);
+.stApp [data-testid="stFileUploaderDropzoneInstructions"] > div > span {
   display: block;
   font-size: 1rem;
   font-weight: 600;
   color: var(--nb-text);
 }
-[data-testid="stFileUploaderDropzoneInstructions"] > div::after {
-  content: var(--nb-upload-limit);
+.stApp [data-testid="stFileUploaderDropzoneInstructions"] > div > small {
   display: block;
   margin-top: 0.125rem;
   font-size: 0.875rem;
   color: var(--nb-muted);
 }
 .stApp [data-testid="stFileUploaderDropzone"] button {
-  font-size: 0;                /* ẩn chữ "Browse files", giữ nút */
   min-height: 2.5rem;
-}
-.stApp [data-testid="stFileUploaderDropzone"] button::after {
-  content: var(--nb-upload-button);
   font-size: 0.9375rem;
 }
 
@@ -318,6 +308,32 @@
   color: var(--nb-muted);
 }
 
+/* "Dùng để làm gì": bốn dòng nhãn — nội dung như một tờ thông số, không phải bốn thẻ. */
+.stApp .nb-facts {
+  margin: 0;
+}
+.stApp .nb-facts > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--nb-border);
+}
+.stApp .nb-facts dt {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--nb-text);
+}
+.stApp .nb-facts dd {
+  margin: 0;
+  max-width: 68ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--nb-muted);
+}
+
 /* ---- Nhãn của một nhóm trong vùng đọc ------------------------------------- */
 
 .nb-section-label {
@@ -341,17 +357,13 @@
 .stApp [data-testid="stForm"] [data-testid="stFormSubmitButton"] > button {
   min-height: 2.85rem;         /* cao bằng ô nhập (44px + viền) để hai bên thẳng hàng */
 }
-/* "Press Enter to submit form" của Streamlit → lời nhắc tiếng Việt, chỉ hiện khi đang gõ. */
+/* Lời nhắc "Nhấn Enter để tìm" (i18n.js dịch từ chữ gốc): chỉ hiện khi đang gõ. */
 .stApp [data-testid="stForm"] [data-testid="InputInstructions"] {
-  font-size: 0;
+  font-size: 0.75rem;
+  color: var(--nb-muted);
 }
 .stApp [data-testid="stForm"] .stTextInput:not(:focus-within) [data-testid="InputInstructions"] {
   visibility: hidden;
-}
-.stApp [data-testid="stForm"] [data-testid="InputInstructions"]::after {
-  content: "Nhấn Enter để tìm";
-  font-size: 0.75rem;
-  color: var(--nb-muted);
 }
 
 /* ---- Nút gợi ý dạng thẻ (hàng do components.render_chips tạo) ------------ */
@@ -359,14 +371,45 @@
 :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker) {
   display: none;               /* phần tử đánh dấu không chiếm chỗ */
 }
+/* Iframe nạp i18n.js: vẫn phải chạy nên không dùng display:none, chỉ đưa ra khỏi dòng chảy. */
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(iframe[srcdoc*="nb-i18n-loader"]) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
   + [data-testid="stHorizontalBlock"] {
+  flex-wrap: wrap;             /* hết chỗ thì xuống dòng — trình duyệt đo, không ước lượng */
   gap: 0.5rem;
-  margin-bottom: -0.5rem;      /* các hàng thẻ đứng sát nhau hơn các khối khác */
+}
+/* Mỗi cột co theo nút của nó (Streamlit chia đều bề ngang, và xếp chồng trên điện thoại). */
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
+  + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]) {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100%;
+}
+/* Streamlit ghi cứng bề rộng đo ở lần vẽ trước (đơn vị px) vào các lớp bọc bên
+   trong cột — khối dọc, khung phần tử, khung nút. Cột vì thế giữ bề rộng cũ và
+   nút dài bị ép xuống hai dòng; bỏ đi để cột đo đúng theo nút. */
+:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
+  + [data-testid="stHorizontalBlock"]
+  :is(
+    [data-testid="stVerticalBlock"],
+    [data-testid="element-container"],
+    [data-testid="stElementContainer"],
+    .stButton,
+    [data-testid="stButton"]
+  ) {
+  width: auto !important;
 }
 :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
   + [data-testid="stHorizontalBlock"] button {
   min-height: 2.5rem;
+  max-width: 100%;
   border-radius: 999px;
   font-weight: 500;
   padding: 0.25rem 0.875rem;
@@ -425,6 +468,20 @@
 .nb-meta span + span:not(:nth-child(2))::before {
   content: "·";
   margin-right: 0.625rem;
+}
+/* Dòng "Nguồn" cuối câu trả lời: tệp, trang, mục — để kiểm chứng hoặc dán vào email. */
+.stApp .nb-cite {
+  margin: 1.25rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--nb-border);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--nb-muted);
+}
+.stApp .nb-cite span {
+  margin-right: 0.375rem;
+  font-weight: 600;
+  color: var(--nb-text);
 }
 .nb-chip {
   display: inline-block;
@@ -525,7 +582,6 @@
 .nb-note {
   display: flex;
   gap: 0.625rem;
-  max-width: 68ch;
   background: var(--nb-surface);
   border: 1px solid var(--nb-border);
   border-radius: 12px;
@@ -588,7 +644,6 @@
    đậm — hai tín hiệu, không chỉ dựa vào màu (WCAG 1.4.1). */
 
 .nb-hit {
-  max-width: 68ch;
   background: var(--nb-background);
   border: 1px solid var(--nb-border);
   border-radius: 12px;
@@ -789,10 +844,10 @@
 [data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > span {
   display: none;
 }
-[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div::before {
+.stApp [data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div > span {
   font-size: 0.875rem;
 }
-[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div::after {
+.stApp [data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] > div > small {
   font-size: 0.8125rem;
 }
 
@@ -892,14 +947,35 @@
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-  .stApp .nb-tips li {
+  .stApp .nb-tips li,
+  .stApp .nb-facts > div {
     grid-template-columns: 1fr;
     gap: 0.25rem;
   }
-  /* Cột xếp chồng khi màn hình hẹp: bỏ cột trống (phần đệm của hàng thẻ, ô "mục trước" ở mục đầu). */
+  /* Cột xếp chồng khi màn hình hẹp: bỏ cột trống (ô "mục trước" ở mục đầu tiên). */
   :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker)
     + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]):not(:has(button)) {
     display: none;
+  }
+}
+
+/* ---- Màn hình cảm ứng: vùng bấm 44px ---------------------------------------
+   Với chuột, dòng danh sách 36px và thẻ gợi ý 40px là đủ (WCAG 2.5.8 yêu cầu 24px);
+   với ngón tay, mọi thứ bấm được cao ít nhất 44px (khuyến nghị WCAG 2.5.5). */
+
+@media (pointer: coarse) {
+  [data-testid="stSidebar"] .stButton button:is([kind="secondary"], [kind="primary"]),
+  :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
+    + [data-testid="stHorizontalBlock"] button,
+  .stApp [data-testid="stFileUploaderDropzone"] button,
+  .stApp [data-testid="stFileUploaderDeleteBtn"] button {
+    min-height: 2.75rem;
+  }
+  .stApp [data-testid="stFileUploaderDeleteBtn"] button {
+    min-width: 2.75rem;
+  }
+  [data-testid="stSidebar"] :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.stButton button) {
+    margin-bottom: -0.5rem;
   }
 }
 

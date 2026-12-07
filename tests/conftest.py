@@ -147,6 +147,15 @@ def sample_pdf() -> Path:
 
 
 @pytest.fixture(scope="session")
+def handbook_pdf() -> Path:
+    """Sổ tay nhân viên của một công ty hư cấu (scripts/make_handbook_pdf.py) — tình huống doanh nghiệp."""
+    path = PROJECT_ROOT / "samples" / "so-tay-nhan-vien-mau.pdf"
+    if not path.is_file():
+        pytest.skip("Thiếu tài liệu mẫu trong samples/")
+    return path
+
+
+@pytest.fixture(scope="session")
 def synthetic_pdf(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_synthetic_pdf(tmp_path_factory.mktemp("pdf") / "synthetic.pdf")
 

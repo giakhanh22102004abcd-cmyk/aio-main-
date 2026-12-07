@@ -263,3 +263,89 @@ class TestStorage:
     def test_purge_on_missing_runtime_dir_is_a_no_op(self, settings):
         assert NotebookStorage.purge_stale(settings) == 0
         assert not Path(settings.runtime_dir).exists()
+
+
+class TestHandbookSample:
+    """Tài liệu mẫu kiểu doanh nghiệp: hỏi một quy định, nhận nguyên văn kèm trang."""
+
+    def test_outline_has_the_ten_numbered_sections(self, service, handbook_pdf):
+        outline = service.outline(handbook_pdf)
+        assert outline.page_count == 3
+        assert [heading.title for heading in outline.headings][:3] == [
+            "1. Giới thiệu và phạm vi",
+            "2. Giờ làm việc và chấm công",
+            "3. Nghỉ phép năm",
+        ]
+        assert len(outline.headings) == 10
+
+    @pytest.mark.parametrize(
+        ("query", "section"),
+        [
+            ("3. Nghỉ phép năm", "3. Nghỉ phép năm"),
+            ("nghỉ phép", "3. Nghỉ phép năm"),
+            ("hoàn ứng", "6. Công tác phí và hoàn ứng chi phí"),
+            ("bao mat", "7. Bảo mật thông tin"),  # gõ không dấu
+        ],
+    )
+    def test_questions_open_the_right_policy(self, service, handbook_pdf, tmp_path, query, section):
+        answer = service.answer(handbook_pdf, query, tmp_path)
+        assert answer.kind is AnswerKind.SECTION and answer.section.title == section
+
+    def test_section_spanning_two_pages_keeps_its_text_in_order(self, service, handbook_pdf, tmp_path):
+        section = service.answer(handbook_pdf, "7. Bảo mật thông tin", tmp_path).section
+        assert section.page_span == (2, 3)
+        text = " ".join(block.text for block in section.blocks if hasattr(block, "text"))
+        assert text.index("ít nhất 12 ký tự") < text.index("Khoá màn hình") < text.index("trong vòng 1 giờ")
+        assert "Sổ tay nhân viên" not in text  # header lặp lại ở đầu trang 3 không lọt vào nội dung
+
+    def test_keyword_returns_the_exact_rule_with_its_page(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "quên chấm công", tmp_path)
+        assert answer.kind is AnswerKind.SEARCH
+        first = answer.hits[0]
+        assert first.section == "2. Giờ làm việc và chấm công" and first.page == 1
+        assert "3 ngày làm việc" in first.text
+
+    def test_missing_policy_is_reported_not_invented(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "nghỉ thai sản", tmp_path)
+        assert answer.kind is AnswerKind.MESSAGE and answer.section is None and not answer.hits
+        assert "Không tìm thấy" in answer.message
+
+
+class TestManifest:
+    """``notebook.json``: thứ cho phép tải lại trang mà không mất notebook."""
+
+    def test_round_trip(self, settings):
+        storage = NotebookStorage(settings, SESSION)
+        assert storage.load_manifest() == {}
+        assert not NotebookStorage.has_notebook(settings, SESSION)
+
+        storage.save_manifest({"version": 1, "name": "Sổ tay", "history": ["4. Giả mã"]})
+        assert storage.load_manifest() == {"version": 1, "name": "Sổ tay", "history": ["4. Giả mã"]}
+        assert NotebookStorage.has_notebook(settings, SESSION)
+        assert not list(storage.root.glob("*.tmp"))  # không để lại tệp ghi dở
+
+        storage.drop_manifest()
+        storage.drop_manifest()  # xoá lần hai không lỗi
+        assert not NotebookStorage.has_notebook(settings, SESSION)
+
+    @pytest.mark.parametrize("content", ["{không phải json", "[1, 2]", ""])
+    def test_broken_manifest_reads_as_empty(self, settings, content):
+        storage = NotebookStorage(settings, SESSION)
+        storage.root.mkdir(parents=True)
+        storage.manifest_path.write_text(content, encoding="utf-8")
+        assert storage.load_manifest() == {}
+
+    @pytest.mark.parametrize("bad_id", ["", "short", "../escape-attempt", "x" * 100])
+    def test_unsafe_or_unknown_session_ids_have_no_notebook(self, settings, bad_id):
+        assert not NotebookStorage.has_notebook(settings, bad_id)
+        assert not NotebookStorage.has_notebook(settings, OTHER_SESSION)
+
+    def test_owns_only_its_own_uploads(self, settings, sample_pdf):
+        mine, theirs = NotebookStorage(settings, SESSION), NotebookStorage(settings, OTHER_SESSION)
+        path = mine.save_upload("a.pdf", PDF_BYTES)
+        assert mine.owns(path) and mine.owns(str(path))
+        assert not theirs.owns(path)
+        assert not mine.owns(mine.uploads_dir / ".." / ".." / OTHER_SESSION / "uploads" / "a.pdf")
+        assert not mine.owns(sample_pdf)
+        assert not mine.owns(mine.uploads_dir / "missing.pdf")
+        assert not mine.owns("\0bad")

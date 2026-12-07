@@ -18,6 +18,9 @@ trạng thái:
 * **lần đầu**: chưa có gì trong bộ nhớ đệm, phải mở tệp và phân tích mọi trang;
 * **các lần sau**: kết quả phân tích, danh sách tiêu đề và chỉ mục tìm kiếm của
   tài liệu đã được nhớ từ câu hỏi trước.
+
+Với ``--output``, phần đo chất lượng mà ``scripts/evaluate.py`` đã ghi vào cùng tệp
+được giữ nguyên.
 """
 
 from __future__ import annotations
@@ -51,6 +54,8 @@ VOCABULARY = """
 """.split()  # noqa: SIM905 — chuỗi dễ đọc hơn một danh sách 100 phần tử
 CODE_LINES = ("def step(items, target):", "    low, high = 0, len(items) - 1", "    return low + high")
 QUERY_COUNT = 200
+#: Dấu mốc mở đầu phần đo chất lượng do ``scripts/evaluate.py`` ghi vào cùng tệp ``--output``.
+QUALITY_START = "<!-- evaluate:start -->"
 
 Timing = tuple[float, float, float]  # nhanh nhất, trung vị, chậm nhất (ms)
 Row = tuple[str, str, Timing, str]
@@ -208,7 +213,9 @@ def render(rows: list[Row], pages: int, repeat: int) -> str:
         f"Python {platform.python_version()} · PyMuPDF {pymupdf.__version__} · Streamlit {package_version('streamlit')}"
     )
     lines = [
-        "# Kết quả đo tốc độ",
+        "# Kết quả đo",
+        "",
+        "## Tốc độ",
         "",
         f"Sinh bởi `python scripts/benchmark.py --pages {pages} --repeat {repeat}` ngày {date.today().isoformat()}.",
         "",
@@ -231,6 +238,16 @@ def render(rows: list[Row], pages: int, repeat: int) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+def quality_part(previous: str) -> str:
+    """Phần đo chất lượng mà ``scripts/evaluate.py`` đã ghi vào cùng tệp ("" nếu chưa có).
+
+    Phần đó bắt đầu ở dấu mốc ``QUALITY_START`` và kéo tới hết tệp; ghi lại bảng tốc
+    độ không được xoá nó.
+    """
+    start = previous.find(QUALITY_START)
+    return "" if start == -1 else "\n" + previous[start:]
 
 
 def main() -> None:
@@ -263,8 +280,9 @@ def main() -> None:
 
     report = render(rows, arguments.pages, arguments.repeat)
     if arguments.output:
+        previous = arguments.output.read_text(encoding="utf-8") if arguments.output.is_file() else ""
         arguments.output.parent.mkdir(parents=True, exist_ok=True)
-        arguments.output.write_text(report, encoding="utf-8", newline="\n")
+        arguments.output.write_text(report + quality_part(previous), encoding="utf-8", newline="\n")
     print(report)
 
 

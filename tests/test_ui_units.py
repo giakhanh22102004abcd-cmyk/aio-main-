@@ -9,6 +9,7 @@ from ai_notebook.config import PROJECT_ROOT, Settings
 from ai_notebook.models import (
     Answer,
     AnswerKind,
+    DocumentOutline,
     Heading,
     SearchHit,
     SectionContent,
@@ -64,11 +65,29 @@ def test_control_borders_are_visible(background):
     assert ratio >= AA_NON_TEXT, f"control trên {background}: {ratio:.2f}:1"
 
 
-def test_stylesheet_translates_the_upload_box():
+def test_streamlit_english_is_translated_in_the_page_not_hidden_by_css():
+    """Nhãn tiếng Việt do i18n.js đặt vào DOM (trình đọc màn hình đọc được), không phải CSS ``content``."""
+    import json
+    import re
+
+    from ai_notebook.ui import i18n
+
     css = theme.stylesheet()
-    assert '--nb-upload-title:"Kéo thả tệp PDF vào đây";' in css
-    assert f'--nb-upload-limit:"Tối đa {Settings().max_upload_mb} MB mỗi tệp";' in css
-    assert "var(--nb-upload-button)" in css
+    assert "--nb-upload" not in css and "content: var(" not in css
+    assert i18n.LOADER_MARKER in css  # iframe nạp mã được đưa ra khỏi dòng chảy của trang
+
+    markup = i18n.loader_html(Settings().max_upload_mb)
+    assert f'data-nb="{i18n.LOADER_MARKER}"' in markup
+    assert markup.count("</") == 1 and markup.endswith("</script>")  # mã nhúng không đóng thẻ sớm
+    payload = json.loads(re.search(r"const data = (\{.*\});\n", markup).group(1))
+    assert payload["labels"]["limit"] == f"Tối đa {Settings().max_upload_mb} MB mỗi tệp"
+    assert payload["labels"]["browse"] == "Chọn tệp"
+    code = payload["code"]
+    for original in ("Browse files", "files are not allowed", "File must be", "Press Enter to "):
+        assert original in code
+    # Mọi nhãn mà mã dùng đều được khai báo.
+    used = set(re.findall(r"labels\.(\w+)", code)) | set(re.findall(r'"(\w+)"\],', code))
+    assert used <= set(payload["labels"])
 
 
 def test_streamlit_theme_matches_the_palette():
@@ -228,31 +247,55 @@ def test_marker_is_invisible_to_screen_readers():
     assert components.marker_html("pager") == '<span class="nb-marker nb-marker-pager" aria-hidden="true"></span>'
 
 
+def test_facts_are_a_definition_list_and_escaped():
+    markup = components.facts_html([("Đầu vào", "PDF <có lớp chữ>"), ("Đầu ra", "nguyên văn")])
+    assert markup.startswith('<dl class="nb-facts">') and markup.count("<dt>") == 2
+    assert "<có" not in markup and "&lt;có lớp chữ&gt;" in markup
+
+
+def test_citation_names_file_pages_and_section():
+    assert components.citation_html("sổ tay.pdf", pages="trang 1–2", section="3. Nghỉ phép năm") == (
+        '<p class="nb-cite"><span>Nguồn</span> “sổ tay.pdf”, trang 1–2, mục “3. Nghỉ phép năm”</p>'
+    )
+    assert components.citation_html("<a>.pdf", pages="trang 4") == (
+        '<p class="nb-cite"><span>Nguồn</span> “&lt;a&gt;.pdf”, trang 4</p>'
+    )
+
+
+def test_sample_list_skips_missing_files(tmp_path):
+    handbook = PROJECT_ROOT / "samples" / "so-tay-nhan-vien-mau.pdf"
+    settings = Settings(sample_pdf=tmp_path / "missing.pdf", handbook_pdf=handbook)
+    assert settings.sample_pdfs == (handbook,)
+    assert Settings().sample_pdfs == (Settings().handbook_pdf, Settings().sample_pdf)
+
+
+class TestTips:
+    """Các ví dụ "cách hỏi" lấy tên mục và số hình có thật trong tài liệu đang mở."""
+
+    @staticmethod
+    def _tips(**outline):
+        from ai_notebook.ui import reader
+
+        return [typed for typed, _ in reader._tips(DocumentOutline(page_count=1, **outline))]
+
+    def test_uses_a_real_heading_and_figure(self):
+        headings = tuple(Heading(str(n), f"{n}. Mục {n}", 0, 1.0) for n in range(1, 7))
+        typed = self._tips(headings=headings, figure_numbers=(3,))
+        assert typed[0] == "4. Mục 4" and "Hình 3" in typed
+
+    def test_drops_examples_the_document_cannot_answer(self):
+        typed = self._tips()
+        assert not any(tip.startswith(("Hình", "4.")) for tip in typed)
+        assert "Mục lục" in typed
+
+    def test_short_outline_uses_its_last_heading(self):
+        assert self._tips(headings=(Heading("1", "1. Duy nhất", 0, 1.0),))[0] == "1. Duy nhất"
+
+
 def test_tips_escape_and_pair_each_example():
     markup = components.tips_html([("<b>", "x"), ("Hình 2", "xem hình")])
     assert markup.count("<li>") == 2 and "<b>" not in markup
     assert '<span class="nb-key">Hình 2</span><span class="nb-key-result">xem hình</span>' in markup
-
-
-class TestChipRows:
-    def test_short_labels_share_a_row(self):
-        assert components.chip_rows(["một", "hai", "ba"], budget=30) == [["một", "hai", "ba"]]
-
-    def test_rows_break_when_the_budget_runs_out(self):
-        labels = ["x" * 10, "y" * 10, "z" * 10]  # mỗi nhãn rộng 15 đơn vị
-        assert components.chip_rows(labels, budget=30) == [["x" * 10, "y" * 10], ["z" * 10]]
-
-    def test_a_label_wider_than_the_budget_gets_its_own_row(self):
-        assert components.chip_rows(["a" * 50, "b"], budget=20) == [["a" * 50], ["b"]]
-
-    def test_order_is_kept_and_nothing_is_lost(self):
-        labels = [f"{index}. Mục số {index}" for index in range(1, 9)]
-        rows = components.chip_rows(labels)
-        assert [label for row in rows for label in row] == labels
-        assert all(sum(map(components.chip_width, row)) <= components.CHIP_ROW_BUDGET for row in rows)
-
-    def test_no_labels_no_rows(self):
-        assert components.chip_rows([]) == []
 
 
 class TestSectionPosition:
@@ -366,6 +409,100 @@ class TestNotebookState:
         state = NotebookState(store)
         store[NOTEBOOK_NAME_KEY] = "   "
         assert state.notebook_name == DEFAULT_NOTEBOOK_NAME
+
+
+class TestSnapshot:
+    """Lưu notebook ra JSON rồi dựng lại, như khi người dùng tải lại trang."""
+
+    @staticmethod
+    def _filled() -> NotebookState:
+        from ai_notebook.ui.state import NOTEBOOK_NAME_KEY
+
+        store: dict = {NOTEBOOK_NAME_KEY: "Quy trình nội bộ"}
+        state = NotebookState(store)
+        first, second = Source("a.pdf", "/a.pdf"), Source("b.pdf", "/b.pdf")
+        state.add_source(first)
+        state.add_source(second)
+        state.record(_exchange("một", second), max_history=5)
+        state.record(_exchange("hai", second), max_history=5)
+        return state
+
+    def test_round_trip_restores_sources_name_history_and_current_question(self):
+        import json
+
+        from ai_notebook.ui.state import NOTEBOOK_NAME_KEY
+
+        snapshot = self._filled().snapshot()
+        assert json.loads(json.dumps(snapshot)) == snapshot  # chỉ chứa dữ liệu JSON
+
+        store: dict = {}
+        restored = NotebookState(store)
+        restored.restore(snapshot, allowed=lambda path: True)
+        assert [source.path for source in restored.sources] == ["/a.pdf", "/b.pdf"]
+        assert restored.active_source.path == "/b.pdf"
+        assert store[NOTEBOOK_NAME_KEY] == "Quy trình nội bộ"
+        assert restored.history == ["hai", "một"]
+        assert restored.take_pending() == "hai"  # câu đang xem được hỏi lại
+        assert store[QUERY_INPUT_KEY] == "hai"
+
+    def test_default_name_and_other_documents_question_are_not_saved(self):
+        state = NotebookState({})
+        first, second = Source("a.pdf", "/a.pdf"), Source("b.pdf", "/b.pdf")
+        state.add_source(first)
+        state.record(_exchange("một", first), max_history=5)
+        state.add_source(second)
+        snapshot = state.snapshot()
+        assert snapshot["name"] == ""
+        assert snapshot["current"] is None  # câu trả lời thuộc tài liệu khác
+
+    def test_only_allowed_documents_come_back(self):
+        snapshot = self._filled().snapshot()
+        restored = NotebookState({})
+        restored.restore(snapshot, allowed=lambda path: path == "/a.pdf")
+        assert [source.path for source in restored.sources] == ["/a.pdf"]
+        assert restored.active_source.path == "/a.pdf"  # tài liệu đang đọc đã bị loại
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {},
+            {"version": 99, "sources": [{"name": "a.pdf", "path": "/a.pdf"}]},
+            {"version": 1, "sources": "không phải danh sách"},
+            {"version": 1, "sources": [None, 3, {"name": 1, "path": "/a.pdf"}, {"name": "x"}]},
+        ],
+    )
+    def test_malformed_snapshots_leave_an_empty_notebook(self, data):
+        restored = NotebookState({})
+        restored.restore(data, allowed=lambda path: True)
+        assert restored.sources == [] and restored.history == [] and restored.take_pending() is None
+
+    def test_restored_fields_are_type_checked_and_bounded(self):
+        from ai_notebook.ui.state import MAX_NAME_LENGTH, MAX_RESTORED_HISTORY, NOTEBOOK_NAME_KEY
+
+        store: dict = {}
+        restored = NotebookState(store)
+        restored.restore(
+            {
+                "version": 1,
+                "name": "x" * 500,
+                "sources": [{"name": "a.pdf", "path": "/a.pdf"}],
+                "active": "/không-có.pdf",
+                "history": ["một", 2, "  ", *[f"q{i}" for i in range(200)]],
+                "current": ["không phải chuỗi"],
+            },
+            allowed=lambda path: True,
+        )
+        assert len(store[NOTEBOOK_NAME_KEY]) == MAX_NAME_LENGTH
+        assert restored.active_source.path == "/a.pdf"
+        assert restored.history[0] == "một" and len(restored.history) == MAX_RESTORED_HISTORY
+        assert restored.take_pending() is None
+
+    def test_saved_marker(self):
+        state = NotebookState({})
+        assert state.is_saved(None)
+        snapshot = self._filled().snapshot()
+        state.mark_saved(snapshot)
+        assert state.is_saved(snapshot) and not state.is_saved(None)
 
 
 # --------------------------------------------------------------------------- #

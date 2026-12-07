@@ -24,7 +24,7 @@ build-backend = "setuptools.build_meta"
 include = ["ai_notebook*"]
 
 [tool.setuptools.package-data]
-"ai_notebook.ui" = ["styles.css"]
+"ai_notebook.ui" = ["styles.css", "i18n.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

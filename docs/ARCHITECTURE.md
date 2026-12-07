@@ -206,8 +206,9 @@ Tầng giao diện có thêm một lớp đệm riêng cho dàn ý (`ui/data.py`
 
 ```text
 runtime/sessions/<mã phiên>/
-    uploads/     PDF đã tải lên
-    rendered/    ảnh đã cắt, một thư mục cho mỗi (tài liệu, câu hỏi)
+    uploads/        PDF đã tải lên
+    rendered/       ảnh đã cắt, một thư mục cho mỗi (tài liệu, câu hỏi)
+    notebook.json   ảnh chụp notebook để tải lại trang không mất
 ```
 
 - Tệp tải lên phải có chữ ký `%PDF-`, không rỗng, không vượt 50 MB.
@@ -216,13 +217,32 @@ runtime/sessions/<mã phiên>/
   bắt đầu.
 - "Xoá notebook" chỉ xoá thư mục của chính phiên đó.
 
+**Tải lại trang (F5).** `st.session_state` mất khi trình duyệt tải lại trang, nên
+`ui/page.py` ghi mã phiên vào đường dẫn (`?phien=<32 ký tự hex>`) và, mỗi khi
+notebook đổi, ghi `NotebookState.snapshot()` vào `notebook.json` (ghi ra tệp tạm
+rồi `os.replace`, nên không bao giờ còn nửa tệp). Ảnh chụp chỉ gồm tên notebook,
+danh sách tài liệu (tên, đường dẫn), tài liệu đang mở, lịch sử câu hỏi và câu
+đang xem — không gồm câu trả lời: câu đang xem được hỏi lại, và nhờ bộ nhớ đệm
+thì gần như tức thì. Khi nạp lại:
+
+- mã phiên phải khớp dạng 32 ký tự hex và thư mục phải có `notebook.json`; nếu
+  không, ứng dụng mở notebook trống và bỏ tham số khỏi đường dẫn;
+- chỉ nhận lại tệp nằm ngay trong `uploads/` của phiên đó (`NotebookStorage.owns`)
+  hoặc là tài liệu mẫu, nên sửa tay `notebook.json` không mở được tệp khác trên
+  máy chủ;
+- số tài liệu, số câu trong lịch sử và độ dài tên đều có giới hạn.
+
+Hệ quả cần biết: ai có đường dẫn đều mở được notebook trong 24 giờ, giống một
+đường dẫn chia sẻ không cần đăng nhập. Notebook trống thì không ghi gì và đường
+dẫn không mang mã phiên.
+
 ## 8. Giao diện
 
 ```text
 page ── sidebar ─┐
-     └─ reader ──┼── components ── theme (+ styles.css)
-                 └── uploads
-                      state · data · compat
+  │  └─ reader ──┼── components ── theme (+ styles.css)
+  │              └── uploads
+  └─ i18n (+ i18n.js)       state · data · compat
 ```
 
 - `state.py` bọc `st.session_state` thành lớp `NotebookState` có thuộc tính đặt
@@ -237,6 +257,19 @@ page ── sidebar ─┐
   phản WCAG cho từng cặp chữ/nền và so bảng màu với `.streamlit/config.toml`.
 - `compat.py` gom khác biệt giữa các bản Streamlit (ví dụ
   `use_container_width` → `width="stretch"`).
+- `i18n.py` + `i18n.js` Việt hoá phần chữ tiếng Anh mà Streamlit không cho đổi
+  (ô tải tệp và lỗi của nó, nút bỏ tệp, phân trang, lời nhắc "Press Enter").
+  `i18n.py` đặt một iframe cao 0 (`st.components.v1.html`); iframe cùng nguồn với
+  trang nên tạo được thẻ `<script>` trong trang chính, chạy `i18n.js` một lần cho
+  cả phiên. Đoạn mã theo dõi DOM (`MutationObserver`) và chỉ đổi giá trị của các
+  nút chữ React đã tạo, không thay nút, để React vẫn cập nhật được chúng. Vì chữ
+  được thay thật (không che bằng CSS), trình đọc màn hình đọc đúng tiếng Việt.
+  Đây là phần dựa vào cấu trúc bên trong của Streamlit (`data-testid`, chữ gốc),
+  nên được `scripts/ui_check.mjs` kiểm trên trình duyệt thật (mục 9).
+- Hàng thẻ gợi ý: Streamlit chia đều bề ngang cho các cột và ghi cứng bề rộng
+  đo được (px) vào các lớp bọc bên trong. `styles.css` bỏ các bề rộng đó và cho
+  hàng `flex-wrap`, nên trình duyệt tự xuống dòng và mỗi thẻ rộng vừa chữ — không
+  ước lượng bề rộng chữ ở phía Python.
 
 Lý do của các lựa chọn về bố cục, màu và chữ nằm trong
 [DESIGN_REFERENCES.md](DESIGN_REFERENCES.md).
@@ -247,20 +280,40 @@ Lý do của các lựa chọn về bố cục, màu và chữ nằm trong
 | --- | --- | --- |
 | Đơn vị | `test_text`, `test_headings`, `test_classify`, `test_search`, `test_ui_units`, `test_models`, `test_vectorstore` | Xử lý chuỗi, mã mục, BM25, dựng HTML, trạng thái, tương phản màu; dữ liệu gỡ lỗi của câu trả lời chỉ ghi tên tệp ảnh, không ghi đường dẫn; lớp bọc ChromaDB (dùng client giả) |
 | Trên PDF thật | `test_document`, `test_sections`, `test_interleave`, `test_figures_toc`, `test_services`, `test_boilerplate` | Tài liệu mẫu và các PDF dựng ngay lúc chạy; văn bản canh trái không bị cắt đôi ở nhiều bề rộng cột; bộ nhớ đệm; mảnh của dòng liên hệ và chữ không phải Latin chỉ bị loại khi nằm ở dải lề |
-| Cả ứng dụng | `test_app` | Chạy ứng dụng bằng `streamlit.testing.v1.AppTest` |
+| Cả ứng dụng | `test_app` | Chạy ứng dụng bằng `streamlit.testing.v1.AppTest`: hỏi, tìm, gợi ý, dòng nguồn, tải lại trang theo mã phiên (cả mã lạ hay sai dạng), xoá notebook, sổ tay mẫu |
+| Trình duyệt thật | `scripts/ui_check.mjs` | Phần AppTest không thấy vì không vẽ CSS, không chạy JavaScript (xem dưới) |
 
 Các PDF dùng trong kiểm thử được dựng bằng mã (phần lớn trong
-`tests/conftest.py`), nên ngoài tài liệu mẫu, kho mã không chứa PDF nào khác.
+`tests/conftest.py`), nên ngoài hai tài liệu mẫu, kho mã không chứa PDF nào khác.
+Hai tài liệu mẫu cũng được dựng bằng mã (`scripts/make_sample_pdf.py`,
+`scripts/make_handbook_pdf.py`, dùng chung một bộ dựng trang) và ra đúng từng
+byte khi cùng phông và cùng bản PyMuPDF.
+
+**`scripts/ui_check.mjs`** chạy bằng Node 22+, không cần thư viện nào: nó mở
+Chrome headless với `--remote-debugging-port=0`, đọc cổng trong
+`DevToolsActivePort` rồi điều khiển trang qua giao thức DevTools bằng WebSocket
+có sẵn của Node. Ở bề ngang máy tính (1280×800) và điện thoại (375×812, bật giả
+lập cảm ứng để `(pointer: coarse)` khớp), script đi qua đúng đường người dùng đi —
+thả một tệp sai loại, mở tài liệu mẫu, đọc một mục, tìm, tải lại trang, hỏi một
+quy định trong sổ tay — và đo 43 điều: chữ tiếng Việt thay ngay trong DOM, thẻ gợi
+ý rộng vừa chữ (đệm ≤ 48 px), thẻ kết quả rộng bằng hàng tìm kiếm, nút ≥ 44 px trên
+màn hình cảm ứng, dòng nguồn đúng tệp/trang/mục, không tràn ngang, mã phiên và
+lịch sử còn sau khi tải lại. Chạy thử trên bản mã trước các sửa đổi này (commit
+`b16c337`), script báo sai ở đúng những chỗ đã sửa.
 
 - **ruff** kiểm tra quy tắc (`E, F, I, B, UP, SIM`) và định dạng.
 - **Độ phủ** phải từ 90 % trở lên (`pyproject.toml`).
-- **CI** (`.github/workflows/ci.yml`): bốn job chạy song song — lint; kiểm thử
+- **CI** (`.github/workflows/ci.yml`): năm job chạy song song — lint; kiểm thử
   trên Linux và Windows với Python 3.10 và 3.12; kiểm thử với đúng các phiên bản
-  thấp nhất được hỗ trợ; build ảnh Docker và chờ ứng dụng báo `healthy`.
+  thấp nhất được hỗ trợ; `ui`: chạy ứng dụng thật rồi `ui_check.mjs` với
+  Streamlit 1.35.0 và bản mới nhất (lưu ảnh chụp từng bước 7 ngày, để bản
+  Streamlit mới đổi cấu trúc trang thì CI báo ngay); build ảnh Docker và chờ ứng
+  dụng báo `healthy`.
 - **Docker**: ảnh `python:3.12-slim`, chạy bằng người dùng thường, dữ liệu ghi
   vào volume `/data`, có `HEALTHCHECK`.
 
-Chạy toàn bộ kiểm tra trên máy: `.\scripts\check.ps1`.
+Chạy toàn bộ kiểm tra trên máy: `.\scripts\check.ps1` (thêm `-Ui` để chạy cả
+`ui_check.mjs` trên một máy chủ Streamlit tạm, thư mục dữ liệu tạm).
 
 ## 10. Các quyết định thiết kế
 

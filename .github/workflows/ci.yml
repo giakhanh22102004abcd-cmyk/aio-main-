@@ -3,6 +3,8 @@
 #   lint     — ruff 0.17.x (quy tắc và định dạng), ghim như trong requirements-dev.txt
 #   test     — pytest trên Linux + Windows, Python 3.10 và 3.12, kèm ngưỡng độ phủ
 #   minimum  — pytest với đúng các phiên bản thấp nhất khai báo trong requirements.txt
+#   ui       — chạy ứng dụng thật, đo giao diện trên Chrome headless (scripts/ui_check.mjs),
+#              với Streamlit thấp nhất và mới nhất: bản Streamlit mới đổi cấu trúc trang thì báo ngay
 #   docker   — build ảnh và chờ ứng dụng báo "healthy"
 name: CI
 
@@ -58,6 +60,51 @@ jobs:
           python-version: "3.10"
       - run: python -m pip install "streamlit==1.35.0" "pymupdf==1.24.0" "pytest>=8"
       - run: python -m pytest
+
+  ui:
+    name: giao diện trên Chrome (Streamlit ${{ matrix.streamlit }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - streamlit: "1.35.0"
+            python-version: "3.10"
+          - streamlit: "mới nhất"
+            python-version: "3.12"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Cài thư viện
+        run: |
+          python -m pip install -r requirements.txt
+          if [ "${{ matrix.streamlit }}" = "1.35.0" ]; then
+            python -m pip install "streamlit==1.35.0" "pymupdf==1.24.0"
+          fi
+          python -m pip show streamlit | head -2
+      - name: Chạy ứng dụng và chờ sẵn sàng
+        run: |
+          python -m streamlit run app.py --server.headless true --server.port 8501 > streamlit.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -fs http://localhost:8501/_stcore/health && exit 0
+            sleep 1
+          done
+          cat streamlit.log
+          exit 1
+      - run: node scripts/ui_check.mjs http://localhost:8501 --shots ui-shots
+      - name: Lưu ảnh chụp từng bước (xem lại khi kiểm tra đỏ)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: anh-giao-dien-streamlit-${{ matrix.python-version }}
+          path: ui-shots/
+          if-no-files-found: ignore
+          retention-days: 7
 
   docker:
     runs-on: ubuntu-latest

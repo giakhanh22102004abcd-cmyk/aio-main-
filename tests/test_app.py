@@ -12,7 +12,7 @@ import pytest
 
 from ai_notebook.config import get_settings
 from ai_notebook.ui.components import plain_label
-from ai_notebook.ui.state import DEBUG_TOGGLE_KEY, QUERY_INPUT_KEY
+from ai_notebook.ui.state import DEBUG_TOGGLE_KEY, QUERY_INPUT_KEY, SESSION_PARAM
 
 pytestmark = pytest.mark.ui
 
@@ -74,6 +74,17 @@ class TestEmptyState:
         assert "Khánh AI Notebook" in page
         assert page.count('class="nb-step"') == 3
         assert _keys(app, "nb_use_sample") == ["nb_use_sample"]
+
+    def test_says_what_problem_it_solves_with_input_and_output(self, app):
+        page = _page(app)
+        for term in ("Bài toán", "Đầu vào", "Đầu ra", "Dùng vào"):
+            assert f"<dt>{term}</dt>" in page
+        assert "không gửi cho dịch vụ bên ngoài" in page
+
+    def test_offers_a_business_sample_first(self, app):
+        handbook = app.button(key="nb_use_handbook")
+        assert handbook.label == "Sổ tay nhân viên (công ty hư cấu)" and handbook.proto.type == "primary"
+        assert app.button(key="nb_use_sample").label == "Bài giảng tìm kiếm nhị phân"
 
     def test_nothing_to_ask_or_delete_yet(self, app):
         assert QUERY_INPUT_KEY not in [widget.key for widget in app.text_input]
@@ -208,6 +219,73 @@ class TestReading:
         assert len(app.json) == 1
 
 
+def _reload(session_id: str):
+    """Như người dùng bấm F5: một phiên Streamlit mới, cùng đường dẫn ``?phien=...``."""
+    fresh = AppTest.from_file(APP_FILE, default_timeout=60)
+    fresh.query_params[SESSION_PARAM] = session_id
+    return _checked(fresh.run())
+
+
+class TestReload:
+    def test_reload_keeps_documents_history_and_the_open_section(self, reading):
+        app = _ask(reading, "4. Giả mã")
+        session_id = app.session_state["nb_session_id"]
+        assert app.query_params[SESSION_PARAM] == [session_id]  # mã phiên nằm trên đường dẫn
+
+        again = _reload(session_id)
+        assert again.session_state["nb_session_id"] == session_id
+        assert len(_keys(again, "nb_outline_")) == 6
+        assert again.button(key="nb_history_0").label == plain_label("4. Giả mã")
+        assert again.text_input(key=QUERY_INPUT_KEY).value == "4. Giả mã"
+        assert 'aria-level="2">4. Giả mã</div>' in _page(again)
+        assert len(_images(again)) == 1
+
+    @pytest.mark.parametrize("session_id", ["", "../../etc", "c" * 32])
+    def test_unknown_or_unsafe_ids_open_an_empty_notebook(self, runtime_dir, session_id):
+        app = _reload(session_id)
+        assert app.session_state["nb_session_id"] != session_id
+        assert _keys(app, "nb_use_sample") == ["nb_use_sample"]
+        assert SESSION_PARAM not in app.query_params  # đường dẫn hỏng được dọn đi
+
+    def test_empty_notebook_is_not_saved(self, app, runtime_dir):
+        assert SESSION_PARAM not in app.query_params
+        assert not list(runtime_dir.rglob("notebook.json"))
+
+
+class TestHandbook:
+    """Tình huống doanh nghiệp: nhân viên tra một quy định trong sổ tay."""
+
+    @pytest.fixture()
+    def handbook(self, app):
+        return _checked(app.button(key="nb_use_handbook").click().run())
+
+    def test_opens_with_its_outline_and_tips_from_the_document(self, handbook):
+        assert len(_keys(handbook, "nb_outline_")) == 10
+        page = _page(handbook)
+        assert '<span class="nb-key">4. Nghỉ ốm và nghỉ việc riêng</span>' in page
+        assert '<span class="nb-key">Hình' not in page  # sổ tay không có hình
+
+    def test_answer_ends_with_its_source(self, handbook):
+        app = _ask(handbook, "nghỉ phép")
+        page = _page(app)
+        assert 'aria-level="2">3. Nghỉ phép năm</div>' in page
+        assert "Ngày phép chưa dùng được chuyển sang năm sau" in page
+        citation = "<span>Nguồn</span> “so-tay-nhan-vien-mau.pdf”, trang 1, mục “3. Nghỉ phép năm”"
+        assert citation in page
+
+    def test_unknown_policy_is_not_invented(self, handbook):
+        app = _ask(handbook, "nghỉ thai sản")
+        page = _page(app)
+        assert "Không tìm thấy" in page and 'class="nb-cite"' not in page
+        assert _keys(app, "nb_history_") == []
+
+    def test_reload_keeps_the_handbook(self, handbook):
+        app = _ask(handbook, "hoàn ứng")
+        again = _reload(app.session_state["nb_session_id"])
+        assert len(_keys(again, "nb_outline_")) == 10
+        assert 'aria-level="2">6. Công tác phí và hoàn ứng chi phí</div>' in _page(again)
+
+
 class TestReset:
     def test_reset_needs_confirmation(self, reading):
         app = _checked(reading.button(key="nb_reset").click().run())
@@ -232,3 +310,5 @@ class TestReset:
         assert _keys(app, "nb_history_") == []
         assert [message.value for message in app.info] == [plain_label("Đã xoá notebook.")]
         assert not list(runtime_dir.rglob("*.png"))
+        assert not list(runtime_dir.rglob("notebook.json"))
+        assert SESSION_PARAM not in app.query_params  # tải lại trang không đưa notebook cũ trở về

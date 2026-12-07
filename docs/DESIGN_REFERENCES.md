@@ -26,8 +26,8 @@ Nielsen Norman Group —
 
 | Nguyên tắc | Áp dụng trong ứng dụng | Nơi cài đặt |
 | --- | --- | --- |
-| 1. Cho thấy trạng thái hệ thống | Dòng nguồn trên mỗi câu trả lời (tệp, trang, số khối); tên tài liệu và số trang/mục ở đầu trang; thông báo ngay sau khi thêm tệp; vòng chờ "Đang đọc tài liệu…"; mục đang đọc được tô nền trong dàn ý | `ui/components.py` (`meta_html`, `doc_header_html`), `ui/uploads.py`, `ui/reader.py`, `ui/sidebar.py` |
-| 2. Nói ngôn ngữ của người dùng | Mọi nhãn bằng tiếng Việt, dùng từ của tài liệu: *mục*, *trang*, *hình*, *mục lục*. Ô tải tệp của Streamlit chỉ có chữ tiếng Anh nên CSS thay bằng "Kéo thả tệp PDF vào đây", "Tối đa 50 MB mỗi tệp", "Chọn tệp" | mọi tệp trong `ui/`; nhãn ô tải tệp ở `ui/theme.py` (`stylesheet`) |
+| 1. Cho thấy trạng thái hệ thống | Dòng thông tin trên mỗi câu trả lời (tệp, trang, số khối) và dòng *Nguồn* (tệp, trang, mục) ở cuối; tên tài liệu và số trang/mục ở đầu trang; thông báo ngay sau khi thêm tệp; vòng chờ "Đang đọc tài liệu…"; mục đang đọc được tô nền trong dàn ý | `ui/components.py` (`meta_html`, `doc_header_html`, `citation_html`), `ui/uploads.py`, `ui/reader.py`, `ui/sidebar.py` |
+| 2. Nói ngôn ngữ của người dùng | Mọi nhãn bằng tiếng Việt, dùng từ của tài liệu: *mục*, *trang*, *hình*, *mục lục*. Ô tải tệp của Streamlit chỉ có chữ tiếng Anh nên chữ được thay ngay trong trang (không che bằng CSS, để trình đọc màn hình cũng đọc tiếng Việt): "Kéo thả tệp PDF vào đây", "Tối đa 50 MB mỗi tệp", "Chọn tệp", "Chỉ nhận tệp PDF.", "Nhấn Enter để tìm" | mọi tệp trong `ui/`; chữ thay cho Streamlit ở `ui/i18n.py` + `ui/i18n.js` |
 | 3. Người dùng nắm quyền điều khiển | "Đã xem gần đây" để quay lại câu hỏi trước; nút "Mục trước" / "Mục tiếp" cuối mỗi mục; xoá notebook có bước xác nhận và nút "Giữ lại" | `ui/sidebar.py`, `ui/reader.py` (`_pager`) |
 | 4. Nhất quán | Một bảng màu, một thang cỡ chữ, một kiểu nút cho cả ứng dụng | `ui/theme.py`, `ui/styles.css` |
 | 5. Ngăn lỗi trước khi xảy ra | Tệp được thêm ngay khi thả, không có bước "bấm thêm" dễ quên; ô tải tệp chỉ nhận PDF; tệp được kiểm tra chữ ký, kích thước trước khi lưu; một tệp hỏng được báo đúng tên và không chặn các tệp còn lại | `ui/uploads.py`, `services/storage.py` |
@@ -52,8 +52,11 @@ chính không để trắng mà hiện
 - một câu nói rõ ứng dụng làm gì;
 - ô thả tệp PDF ngay giữa trang — việc đầu tiên cần làm nằm ở chỗ dễ thấy nhất,
   không phải tìm trong thanh bên;
-- nút **"Dùng thử với tài liệu mẫu"** — lối tắt để thấy kết quả ngay mà không cần
-  có sẵn PDF;
+- hai nút tài liệu mẫu, **"Sổ tay nhân viên (công ty hư cấu)"** đứng trước
+  **"Bài giảng tìm kiếm nhị phân"** — lối tắt để thấy kết quả ngay mà không cần
+  có sẵn PDF, với tình huống dùng chính là tra quy định trong doanh nghiệp;
+- khối **"Dùng để làm gì"**: bài toán, đầu vào, đầu ra, dùng vào việc gì — người
+  mới mở trang biết ngay ứng dụng giải quyết việc gì và nhận lại cái gì;
 - ba bước đánh số (tải lên → hỏi → đọc).
 
 Thanh bên cũng không trống: nó ghi "Tài liệu bạn tải lên sẽ hiện ở đây. Mỗi
@@ -71,7 +74,7 @@ thanh bên (mỗi lượt vẽ chỉ có một ô tải tệp).
 | [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) — AA | Chữ thường đạt tương phản ít nhất 4,5:1 | Mọi cặp chữ/nền trong bảng màu đều đạt; xem bảng dưới. `tests/test_ui_units.py` tính lại tỉ lệ cho từng cặp ở mỗi lần chạy kiểm thử |
 | [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing) — AA | Nội dung không bị mất khi người dùng tăng giãn dòng, giãn chữ | Các khối chữ không có chiều cao cố định; thân bài đã giãn dòng 1,7 |
 | [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) — AA | Viền của thành phần cần nhận ra (ô nhập) đạt ít nhất 3:1 | Viền ô nhập và vùng thả tệp dùng màu `control` `#7D879A`: 3,62:1 trên nền trắng, 3,34:1 trên nền thanh bên; có kiểm thử |
-| [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) — AA | Vùng bấm ít nhất 24 × 24 px | Nút chính và ô nhập cao 44 px, nút gợi ý 40 px, dòng dàn ý và lịch sử ở thanh bên 36 px (`ui/styles.css`) |
+| [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) — AA | Vùng bấm ít nhất 24 × 24 px | Nút chính và ô nhập cao 44 px, nút gợi ý 40 px, dòng dàn ý và lịch sử ở thanh bên 36 px; trên màn hình cảm ứng (`@media (pointer: coarse)`) mọi nút cao ít nhất 44 px, theo khuyến nghị 2.5.5 (AAA). `scripts/ui_check.mjs` đo lại trên Chrome giả lập điện thoại (`ui/styles.css`) |
 | 1.1.1 Non-text Content — A | Nội dung không phải chữ cần có bản thay thế | Mỗi ảnh khung mã/khung ghi chú kèm bản văn bản trong phần mở rộng ngay bên dưới (`ui/components.py`, `_render_image`) |
 | 1.4.1 Use of Color — A | Không truyền tin chỉ bằng màu | Từ khớp trong kết quả tìm kiếm vừa có nền vàng dạ quang, vừa **đậm** (`.nb-hit mark`); mục đang đọc trong dàn ý vừa có nền, vừa đổi màu chữ |
 | 2.4.7 Focus Visible — AA | Thấy rõ phần tử đang được chọn bằng bàn phím | Viền focus 3 px màu nhấn cho nút, ô nhập, lựa chọn |

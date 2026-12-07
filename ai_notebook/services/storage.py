@@ -1,13 +1,17 @@
-"""Lưu trữ tệp của một phiên làm việc: PDF tải lên và ảnh đã cắt.
+"""Lưu trữ tệp của một phiên làm việc: PDF tải lên, ảnh đã cắt và sổ ghi notebook.
 
 Mỗi phiên trình duyệt có thư mục riêng trong ``runtime/sessions/<id>/`` nên
 người dùng này không thấy, không ghi đè và không xoá được tệp của người khác.
+
+``notebook.json`` trong thư mục đó ghi lại danh sách tài liệu, tên notebook và
+lịch sử câu hỏi, để tải lại trang (F5) không làm mất notebook.
 """
 
 from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -23,6 +27,7 @@ PDF_MAGIC = b"%PDF-"
 MAGIC_WINDOW = 1024
 MAX_STEM_LENGTH = 80
 MAX_SLUG_LENGTH = 40
+MANIFEST_NAME = "notebook.json"
 
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _UNSAFE_CHARS = re.compile(r"[^\w.\- ()]+")
@@ -48,6 +53,46 @@ class NotebookStorage:
     @property
     def rendered_dir(self) -> Path:
         return self.root / "rendered"
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.root / MANIFEST_NAME
+
+    @staticmethod
+    def has_notebook(settings: Settings, session_id: str) -> bool:
+        """Phiên này có notebook đã lưu không (mã phiên lạ hoặc không hợp lệ: không)."""
+        if not _SESSION_ID.fullmatch(session_id):
+            return False
+        return (settings.sessions_dir / session_id / MANIFEST_NAME).is_file()
+
+    def owns(self, path: str | Path) -> bool:
+        """``path`` có phải một tệp đã tải lên của chính phiên này không."""
+        try:
+            resolved = Path(path).resolve()
+        except (OSError, ValueError):
+            return False
+        return resolved.is_file() and resolved.parent == self.uploads_dir.resolve()
+
+    # ----------------------------------------------------- sổ ghi notebook --
+
+    def load_manifest(self) -> dict:
+        """Nội dung ``notebook.json``; ``{}`` nếu chưa có hoặc tệp hỏng."""
+        try:
+            data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def save_manifest(self, data: dict) -> None:
+        """Ghi ``notebook.json`` (ghi ra tệp tạm rồi đổi tên, để không bao giờ còn tệp ghi dở)."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        temporary = self.manifest_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(temporary, self.manifest_path)
+
+    def drop_manifest(self) -> None:
+        with contextlib.suppress(OSError):
+            self.manifest_path.unlink()
 
     # ------------------------------------------------------------ tải lên --
 

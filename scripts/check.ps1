@@ -1,15 +1,24 @@
 ﻿<#
 .SYNOPSIS
-    Chạy tại máy đúng những kiểm tra mà CI chạy: ruff và pytest kèm độ phủ.
+    Chạy tại máy đúng những kiểm tra mà CI chạy: ruff, pytest kèm độ phủ và (với -Ui)
+    kiểm tra giao diện trên Chrome thật.
 
 .DESCRIPTION
     Dùng Python trong .venv của dự án nếu có (tạo bằng scripts/start.ps1), nếu
     không thì dùng python trên PATH. Cần các thư viện trong requirements-dev.txt.
     Script dừng ở kiểm tra đầu tiên thất bại.
 
+.PARAMETER Ui
+    Chạy thêm scripts/ui_check.mjs: mở ứng dụng ở một cổng riêng (dữ liệu tạm trong
+    thư mục TEMP) và đo giao diện trên Chrome headless. Cần Node 22+ và Google Chrome.
+
 .EXAMPLE
     ./scripts/check.ps1
+
+.EXAMPLE
+    ./scripts/check.ps1 -Ui
 #>
+param([switch]$Ui)
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -34,5 +43,29 @@ function Invoke-Step([string]$Title, [string[]]$Arguments) {
 Invoke-Step "ruff: quy tắc" @("-m", "ruff", "check", ".")
 Invoke-Step "ruff: định dạng" @("-m", "ruff", "format", "--check", ".")
 Invoke-Step "pytest + độ phủ" @("-m", "pytest", "--cov=ai_notebook")
+
+if ($Ui) {
+    Write-Host "== giao diện trên Chrome" -ForegroundColor Cyan
+    $Port = 8599
+    $Runtime = Join-Path ([System.IO.Path]::GetTempPath()) "khanh-notebook-ui-check"
+    $env:AI_NOTEBOOK_RUNTIME_DIR = $Runtime
+    $Server = Start-Process -FilePath $Python -PassThru -WindowStyle Hidden -ArgumentList @(
+        "-m", "streamlit", "run", "app.py", "--server.headless", "true", "--server.port", "$Port")
+    try {
+        $Ready = $false
+        foreach ($Attempt in 1..30) {
+            try { Invoke-WebRequest "http://localhost:$Port/_stcore/health" -UseBasicParsing | Out-Null; $Ready = $true; break }
+            catch { Start-Sleep -Seconds 1 }
+        }
+        if (-not $Ready) { throw "Ứng dụng không khởi động được ở cổng $Port." }
+        node scripts/ui_check.mjs "http://localhost:$Port"
+        if ($LASTEXITCODE -ne 0) { throw "Kiểm tra giao diện thất bại." }
+    }
+    finally {
+        Stop-Process -Id $Server.Id -Force -ErrorAction SilentlyContinue
+        Remove-Item Env:AI_NOTEBOOK_RUNTIME_DIR
+        Remove-Item $Runtime -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Host "Mọi kiểm tra đều đạt." -ForegroundColor Green

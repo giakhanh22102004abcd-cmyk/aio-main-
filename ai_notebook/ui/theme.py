@@ -21,8 +21,6 @@ from pathlib import Path
 
 import streamlit as st
 
-from ..config import Settings
-
 PALETTE = {
     "background": "#FFFFFF",  # nền vùng đọc: giấy trắng, cùng nền với ảnh cắt từ PDF
     "surface": "#F4F6F9",  # nền thanh bên, thẻ kết quả, ghi chú
@@ -59,24 +57,10 @@ def contrast_ratio(foreground: str, background: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def _css_string(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 @lru_cache(maxsize=1)
 def stylesheet() -> str:
-    """CSS hoàn chỉnh: khai báo biến màu và nhãn tiếng Việt, theo sau là nội dung ``styles.css``.
-
-    Ô tải tệp của Streamlit chỉ có chữ tiếng Anh; ``styles.css`` thay chúng bằng
-    các nhãn dưới đây (qua ``content: var(...)``), để cả ứng dụng nói một thứ tiếng.
-    """
+    """CSS hoàn chỉnh: khai báo biến màu, theo sau là nội dung ``styles.css``."""
     variables = "".join(f"--nb-{name.replace('_', '-')}:{value};" for name, value in PALETTE.items())
-    labels = {
-        "upload-title": "Kéo thả tệp PDF vào đây",
-        "upload-limit": f"Tối đa {Settings().max_upload_mb} MB mỗi tệp",
-        "upload-button": "Chọn tệp",
-    }
-    variables += "".join(f"--nb-{name}:{_css_string(text)};" for name, text in labels.items())
     return f":root{{{variables}}}\n" + _STYLESHEET.read_text(encoding="utf-8")
 
 

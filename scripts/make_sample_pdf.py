@@ -1,7 +1,7 @@
 """Dựng lại tài liệu mẫu ``samples/binary-search-algorithm.pdf``.
 
 Nội dung (lời giải thích, giả mã, mã nguồn, bài tập) do dự án tự soạn. Tài liệu
-phục vụ nút "Dùng thử với tài liệu mẫu" và bộ kiểm thử, nên bố cục cố ý mô phỏng
+phục vụ nút "Bài giảng tìm kiếm nhị phân" ở màn hình chào và bộ kiểm thử, nên bố cục cố ý mô phỏng
 một bài giảng dàn trang bằng LaTeX — loại tài liệu ứng dụng phải đọc đúng:
 
 - header/footer lặp lại ở lề trên/dưới của mọi trang, có đường kẻ;
@@ -190,6 +190,30 @@ CONTENT: tuple[tuple[str, object], ...] = (
         "Viết lại hàm ở mục 5 dưới dạng đệ quy, rồi so sánh số lần gọi hàm với số vòng lặp của bản ở mục 5 "
         "khi tìm cùng một giá trị.",
     ),
+)
+
+
+@dataclass(frozen=True)
+class Spec:
+    """Một tài liệu mẫu: chữ ở header/footer, tiêu đề, nội dung và siêu dữ liệu."""
+
+    header: tuple[str, str]
+    footer: tuple[str, str]
+    title: str
+    subtitle: str
+    content: tuple[tuple[str, object], ...]
+    meta_title: str
+    meta_subject: str = "Tài liệu mẫu để thử ứng dụng"
+    creator: str = "scripts/make_sample_pdf.py"
+
+
+BINARY_SEARCH = Spec(
+    header=HEADER,
+    footer=FOOTER,
+    title=TITLE,
+    subtitle=SUBTITLE,
+    content=CONTENT,
+    meta_title="Tìm kiếm nhị phân — tài liệu mẫu",
 )
 
 _MARKUP = re.compile(r"(`[^`]+`|_[^_\s]+_|\{[^}]+\})")
@@ -442,10 +466,10 @@ class Layout:
 
     # -- header/footer -------------------------------------------------------
 
-    def running_parts(self) -> None:
+    def running_parts(self, header: tuple[str, str], footer: tuple[str, str]) -> None:
         pages = self.doc.page_count
         for index, page in enumerate(self.doc):
-            for (left, right), baseline, rule in ((HEADER, 46.0, 51.5), (FOOTER, 750.0, 736.0)):
+            for (left, right), baseline, rule in ((header, 46.0, 51.5), (footer, 750.0, 736.0)):
                 right = right.format(page=index + 1, pages=pages)
                 self.fonts.draw(page, LEFT, baseline, left, "serif", RUNNING_SIZE)
                 x = RIGHT - self.fonts.width(right, "serif", RUNNING_SIZE)
@@ -453,16 +477,16 @@ class Layout:
                 page.draw_line((LEFT, rule), (RIGHT, rule), color=BLACK, width=0.4)
 
 
-def build(output: Path, font_paths: dict[str, Path]) -> Path:
+def build(output: Path, font_paths: dict[str, Path], spec: Spec = BINARY_SEARCH) -> Path:
     fonts = Fonts(font_paths)
     doc = pymupdf.open()
     layout = Layout(doc, fonts)
     layout.new_page()
-    layout.centered(TITLE, "serif", 20.0, baseline=100.0)
-    layout.centered(SUBTITLE, "italic", 13.0, baseline=124.0)
+    layout.centered(spec.title, "serif", 20.0, baseline=100.0)
+    layout.centered(spec.subtitle, "italic", 13.0, baseline=124.0)
     layout.y = 136.0
 
-    for kind, value in CONTENT:
+    for kind, value in spec.content:
         if kind == "heading":
             layout.heading(value, HEADING_SIZE, before=12, after=6, keep=3 * CODE_LEADING)
         elif kind == "subheading":
@@ -480,14 +504,14 @@ def build(output: Path, font_paths: dict[str, Path]) -> Path:
             layout.code(value)
         else:  # pragma: no cover - lỗi khi soạn CONTENT
             raise ValueError(kind)
-    layout.running_parts()
+    layout.running_parts(spec.header, spec.footer)
 
     doc.set_metadata(
         {
-            "title": "Tìm kiếm nhị phân — tài liệu mẫu",
+            "title": spec.meta_title,
             "author": "Khánh AI Notebook",
-            "subject": "Tài liệu mẫu để thử ứng dụng",
-            "creator": "scripts/make_sample_pdf.py",
+            "subject": spec.meta_subject,
+            "creator": spec.creator,
             "producer": "PyMuPDF",
             "creationDate": "",
             "modDate": "",

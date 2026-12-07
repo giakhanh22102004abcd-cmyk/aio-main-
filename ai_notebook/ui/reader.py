@@ -23,17 +23,38 @@ SUBMIT_LABEL = "Tìm"
 
 STEPS = (
     ("Tải tài liệu lên", "Thả tệp PDF vào ô phía trên. Tệp được thêm ngay, không cần bấm thêm nút nào."),
-    ("Hỏi theo tên mục hoặc từ khoá", "Gõ “4. Giả mã”, “Mục lục”, “Hình 2” — hoặc vài từ khoá để tìm theo nội dung."),
-    ("Đọc đúng như bản gốc", "Văn bản, hình và khung mã hiện theo đúng thứ tự trong PDF, kèm số trang."),
+    ("Hỏi theo tên mục hoặc từ khoá", "Gõ “3. Nghỉ phép năm”, “Mục lục”, “Hình 2” — hoặc vài từ khoá như “hoàn ứng”."),
+    ("Đọc đúng như bản gốc", "Văn bản, hình và khung mã hiện theo đúng thứ tự trong PDF, kèm tệp và số trang."),
 )
 
-#: Các cách hỏi, hiện ngay dưới ô tìm khi chưa có câu trả lời.
+#: Ứng dụng giải quyết việc gì — nói thẳng trên màn hình chào, không bắt người dùng đoán.
+PURPOSE = (
+    (
+        "Bài toán",
+        "Tìm một quy định trong sổ tay, quy trình hay tài liệu kỹ thuật dài mất nhiều thời gian; "
+        "trả lời theo trí nhớ thì dễ sai.",
+    ),
+    ("Đầu vào", "Tệp PDF có lớp chữ, và một câu hỏi: tên mục, “Mục lục”, “Hình 2” hoặc vài từ khoá."),
+    (
+        "Đầu ra",
+        "Nguyên văn phần đó trong PDF, đúng thứ tự, kèm nguồn: tệp, trang, mục. "
+        "Không có trong tài liệu thì báo không tìm thấy — không tự viết thêm.",
+    ),
+    (
+        "Dùng vào",
+        "Tra cứu quy định nội bộ, hướng dẫn nhân viên mới, đọc nhanh tài liệu kỹ thuật và bài giảng. "
+        "Tài liệu được xử lý ngay trên máy chủ chạy ứng dụng, không gửi cho dịch vụ bên ngoài.",
+    ),
+)
+
+#: Các cách hỏi, hiện ngay dưới ô tìm khi chưa có câu trả lời. Ví dụ về tên mục và
+#: số hình được thay bằng tên mục, số hình có thật trong tài liệu đang mở (xem ``_tips``).
 TIPS = (
     ("4. Giả mã", "mở đúng mục đó"),
     ("Mục lục", "xem dàn ý của tài liệu"),
     ("Hình 2", "xem hình cùng chú thích"),
-    ("đệ quy", "tìm các đoạn có từ khoá, có dấu hay không đều được"),
-    ("tìm: vòng lặp", "luôn tìm theo nội dung"),
+    ("vài từ khoá", "tìm các đoạn có những từ đó, có dấu hay không đều được"),
+    ("tìm: từ khoá", "luôn tìm theo nội dung, kể cả khi trùng tên một mục"),
 )
 
 
@@ -114,7 +135,7 @@ def _query_form(state: NotebookState) -> str | None:
         field.text_input(
             "Bạn muốn xem gì trong tài liệu?",
             key=QUERY_INPUT_KEY,
-            placeholder="Tên mục (4. Giả mã) hoặc từ khoá (đệ quy)",
+            placeholder="Tên mục, “Mục lục” hoặc vài từ khoá",
         )
         with action:
             submitted = st.form_submit_button(SUBMIT_LABEL, type="primary", **stretch(st.form_submit_button))
@@ -143,7 +164,23 @@ def _start_panel(state: NotebookState, outline: DocumentOutline, settings: Setti
                 "xem được theo mục. Hãy gõ vài từ khoá để tìm theo nội dung, hoặc thử “Hình 1”."
             )
         )
-    components.render_html(components.section_label_html("Các cách hỏi") + components.tips_html(TIPS))
+    components.render_html(components.section_label_html("Các cách hỏi") + components.tips_html(_tips(outline)))
+
+
+def _tips(outline: DocumentOutline) -> list[tuple[str, str]]:
+    """``TIPS`` với ví dụ lấy từ chính tài liệu đang mở: một tên mục có thật, một số hình có thật."""
+    tips = list(TIPS)
+    if outline.headings:
+        tips[0] = (outline.headings[min(3, len(outline.headings) - 1)].title, tips[0][1])
+    else:
+        tips.pop(0)
+    figure = next((tip for tip in tips if tip[0].startswith("Hình")), None)
+    if figure is not None:
+        if outline.figure_numbers:
+            tips[tips.index(figure)] = (f"Hình {outline.figure_numbers[0]}", figure[1])
+        else:
+            tips.remove(figure)
+    return tips
 
 
 def _pager(state: NotebookState, outline: DocumentOutline, content: SectionContent) -> None:
@@ -187,18 +224,30 @@ def _empty_state(state: NotebookState, storage: NotebookStorage, settings: Setti
     )
     uploads.render_uploader(state, storage, label="Tải tài liệu PDF của bạn lên")
 
-    if settings.sample_pdf.is_file():
+    samples = [
+        (path, label, key)
+        for path, label, key in (
+            (settings.handbook_pdf, "Sổ tay nhân viên (công ty hư cấu)", "nb_use_handbook"),
+            (settings.sample_pdf, "Bài giảng tìm kiếm nhị phân", "nb_use_sample"),
+        )
+        if path.is_file()
+    ]
+    if samples:
         components.render_html(
-            '<p class="nb-sample-note">Chưa có sẵn PDF? Dùng bài đọc mẫu 2 trang về thuật toán '
-            "tìm kiếm nhị phân, do dự án tự soạn.</p>"
+            '<p class="nb-sample-note">Chưa có sẵn PDF? Thử với một tài liệu mẫu do dự án tự soạn:</p>'
         )
-        st.button(
-            "Dùng thử với tài liệu mẫu",
-            key="nb_use_sample",
-            type="primary",
-            on_click=state.add_source,
-            args=(Source(name=settings.sample_pdf.name, path=str(settings.sample_pdf)),),
-        )
+        components.render_html(components.marker_html("chips"))  # hai nút xếp như thẻ, rộng vừa chữ
+        slots = st.columns(len(samples), gap="small")
+        for index, (slot, (path, label, key)) in enumerate(zip(slots, samples, strict=True)):
+            slot.button(
+                label,
+                key=key,
+                type="primary" if index == 0 else "secondary",
+                on_click=state.add_source,
+                args=(Source(name=path.name, path=str(path)),),
+            )
+
+    components.render_html(components.section_label_html("Dùng để làm gì") + components.facts_html(PURPOSE))
 
     steps = "".join(
         '<li class="nb-step">'

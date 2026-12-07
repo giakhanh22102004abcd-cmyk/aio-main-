@@ -5,7 +5,48 @@ bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
 ## Chưa phát hành
 
-Làm lại giao diện cho gọn và dễ dùng hơn; cách hỏi và kết quả không đổi.
+Làm lại giao diện cho gọn và dễ dùng hơn; cách hỏi và kết quả không đổi. Sau đó:
+dùng được cho tình huống doanh nghiệp (tài liệu mẫu, dòng nguồn, tải lại trang
+không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
+
+### Thêm mới — dùng trong doanh nghiệp
+
+- **Dòng nguồn** cuối mỗi câu trả lời: `Nguồn “tệp.pdf”, trang 2, mục “6. …”`
+  (cho cả mục và hình), để người đọc mở bản gốc kiểm chứng.
+- **Tài liệu mẫu kiểu doanh nghiệp:** `samples/so-tay-nhan-vien-mau.pdf`, sổ tay
+  nhân viên 3 trang, 10 mục của một công ty hư cấu (header và footer mọi trang ghi
+  rõ là tài liệu mẫu), dựng bằng `scripts/make_handbook_pdf.py`. Màn hình chào có
+  hai nút tài liệu mẫu, sổ tay đứng trước.
+- **Màn hình chào nói rõ “Dùng để làm gì”:** bài toán, đầu vào, đầu ra, dùng vào
+  việc gì.
+- **Tải lại trang (F5) không mất notebook:** đường dẫn mang mã phiên
+  (`?phien=…`), trạng thái được ghi vào `notebook.json` trong thư mục của phiên
+  (ghi nguyên tử). Mã phiên lạ hoặc sai dạng thì mở notebook trống; chỉ nạp lại
+  tệp nằm trong thư mục của phiên hoặc là tài liệu mẫu.
+- **Đo chất lượng tìm kiếm:** `scripts/evaluate.py` chạy 60 câu hỏi có nhãn qua
+  `NotebookService.answer`; kết quả và giới hạn ở `docs/BENCHMARK.md`.
+
+### Thêm mới — kiểm tra trên trình duyệt thật
+
+- `scripts/ui_check.mjs`: mở ứng dụng trong Chrome headless (giao thức DevTools,
+  không cần thư viện) ở bề ngang máy tính và điện thoại cảm ứng, đo 43 điều. Job
+  `ui` mới trong CI chạy nó với Streamlit thấp nhất và mới nhất, lưu ảnh chụp
+  từng bước. Trên máy: `.\scripts\check.ps1 -Ui`.
+
+### Sửa lỗi
+
+- Chữ tiếng Anh của Streamlit trước chỉ bị CSS che: trình đọc màn hình vẫn đọc
+  “Browse files”, và lỗi tải tệp (“text/plain files are not allowed.”) vẫn hiện
+  tiếng Anh. Nay `ui/i18n.js` thay chữ ngay trong trang: ô tải tệp, năm loại
+  lỗi, nút bỏ tệp, phân trang, lời nhắc “Nhấn Enter để tìm”.
+- Thẻ gợi ý trước được chia hàng theo bề rộng ước lượng từ số ký tự; nay trình
+  duyệt tự xuống dòng và mỗi thẻ rộng vừa chữ, kể cả khi Streamlit ghi cứng bề
+  rộng cũ vào các lớp bọc của nút.
+- Thẻ kết quả tìm kiếm và ghi chú hẹp hơn hàng tìm kiếm; nay rộng bằng nhau.
+- Trên màn hình cảm ứng, mọi nút (dàn ý, thẻ gợi ý, chọn tệp, bỏ tệp) cao ít nhất
+  44 px.
+- Ô hỏi gợi ý “4. Giả mã” cả khi mở tài liệu khác; nay là chữ chung cho mọi tài
+  liệu, còn ví dụ trong “Các cách hỏi” lấy từ chính tài liệu đang mở.
 
 ### Thay đổi
 
@@ -25,8 +66,9 @@ Làm lại giao diện cho gọn và dễ dùng hơn; cách hỏi và kết qu�
 ### Thêm mới
 
 - Nút **"Mục trước" / "Mục tiếp"** cuối mỗi mục để đọc liền một mạch.
-- 27 ca kiểm thử cho giao diện (tổng 450 ca, độ phủ dòng 96,5 %): bảng màu, xếp
-  hàng nút gợi ý, xác định mục đang đọc, tải tệp, nút mục trước/tiếp.
+- Ca kiểm thử cho giao diện: bảng màu, hàng nút gợi ý, xác định mục đang đọc,
+  tải tệp, nút mục trước/tiếp, dòng nguồn, tải lại trang, sổ tay mẫu. Tổng hiện
+  nay: 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 %.
 - Ảnh chụp màn hình mới trong README và `docs/DESIGN_REFERENCES.md`.
 
 ## 2.0.0 — 2026-12-04

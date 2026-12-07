@@ -6,26 +6,46 @@
 
 [Bài viết đầy đủ trên Notion](https://www.notion.so/42dadf769ce0812ebdd7cdb391ffc5a1) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
 
-| **~4 ms** | **96,5%** | **450** | **0** |
+| **25/26** | **~4 ms** | **493** | **0** |
 |:---:|:---:|:---:|:---:|
-| tìm kiếm, tài liệu 200 trang | độ phủ kiểm thử | ca kiểm thử | lời gọi mô hình ngôn ngữ |
+| câu hỏi theo tên mục mở đúng mục | tìm kiếm, tài liệu 200 trang | ca kiểm thử, độ phủ 96,5 % | lời gọi mô hình ngôn ngữ |
 
 </div>
 
 ## Tóm tắt
 
-Ứng dụng trả lời câu hỏi trên tài liệu PDF bằng chính nội dung nguyên văn của tài liệu (văn bản, hình, khung mã, khung ghi chú) theo đúng thứ tự bản gốc, kèm số trang. Không dùng mô hình ngôn ngữ nên không có nội dung bịa. Tìm theo nội dung dùng BM25 tự cài đặt, hỗ trợ tiếng Việt có dấu và không dấu; kiến trúc ba tầng tách xử lý PDF khỏi giao diện.
+Nhân viên hỏi một quy định hay một mục trong tài liệu PDF dài (sổ tay nhân viên, quy trình, tài liệu kỹ thuật, bài giảng) và nhận lại nguyên văn phần đó theo đúng thứ tự bản gốc (văn bản, hình, khung mã, khung ghi chú), kèm nguồn: tên tệp, trang, mục. Ứng dụng không dùng mô hình ngôn ngữ nên không bịa nội dung: điều tài liệu không viết thì nó báo không tìm thấy. Tìm theo nội dung dùng BM25 tự cài đặt, gõ có dấu hay không dấu đều được; kiến trúc ba tầng tách xử lý PDF khỏi giao diện.
+
+![Hỏi “hoàn ứng” trong sổ tay nhân viên mẫu: ứng dụng mở đúng mục 6 và ghi nguồn](docs/images/04-tra-quy-dinh.jpg)
 
 ## 1. Giới thiệu
 
-**Bài toán.** Tìm lại một mục hay một khái niệm trong PDF bài giảng hàng trăm trang, giữ nguyên bố cục khung mã và hình, xử lý tiếng Việt bị dính chữ khi trích từ PDF.
+**Bài toán.** Trong doanh nghiệp, câu trả lời cho “được bao nhiêu ngày phép?” hay “hoàn ứng công tác phí trong bao lâu?” nằm sẵn trong một tệp PDF dài, nhưng tìm ra nó mất thời gian, và hỏi đồng nghiệp thì nhận câu trả lời theo trí nhớ, không kiểm chứng được.
 
-**Mục tiêu.**
+| | |
+| --- | --- |
+| **Việc đang làm tay** | Mở PDF, dùng Ctrl+F hoặc cuộn qua từng trang; hoặc hỏi đồng nghiệp, bộ phận Nhân sự |
+| **Đầu vào** | Một hay nhiều tệp PDF có lớp chữ (tối đa 50 MB mỗi tệp) và một câu hỏi: tên mục (`3. Nghỉ phép năm`, `nghỉ phép`), `Mục lục`, `Hình 2`, hoặc vài từ khoá (`hoàn ứng`) |
+| **Đầu ra** | Nguyên văn phần tương ứng, đúng thứ tự bản gốc, kèm dòng nguồn `Nguồn “tệp.pdf”, trang 2, mục “6. …”`. Không có trong tài liệu: “Không tìm thấy” và các mục gần nhất để bấm |
+| **Cách dùng** | Mở trang web, thả tệp PDF vào ô giữa trang, gõ câu hỏi rồi nhấn Enter, hoặc bấm một gợi ý lấy từ dàn ý. Người dùng không cài gì. Tải lại trang hay mở lại đường dẫn trong 24 giờ vẫn còn notebook |
+| **Kết quả đo được** | Mở đúng mục ở 25/26 câu hỏi theo tên mục; tìm theo nội dung đạt Recall@5 0,642 và MRR 0,796 trên 27 câu; từ câu hỏi thứ hai, tìm trên tài liệu 200 trang mất khoảng 4 ms. Bộ câu hỏi và giới hạn của nó: [docs/BENCHMARK.md](docs/BENCHMARK.md) |
+| **Dùng vào** | Tra quy định nội bộ, hướng dẫn nhân viên mới, đọc nhanh tài liệu kỹ thuật và bài giảng. Tài liệu được xử lý ngay trên máy chủ chạy ứng dụng, không gửi cho dịch vụ bên ngoài; có Dockerfile để chạy trong mạng nội bộ |
+
+Màn hình chào có hai tài liệu mẫu do dự án tự soạn để thử ngay: **sổ tay nhân viên** của một công ty hư cấu (10 mục: giờ làm việc, nghỉ phép, công tác phí, bảo mật…) và một **bài giảng** về tìm kiếm nhị phân (có khung mã).
+
+```text
+Gõ:  nghỉ phép       →  mục “3. Nghỉ phép năm” nguyên văn · Nguồn “so-tay-nhan-vien-mau.pdf”, trang 1, mục “3. Nghỉ phép năm”
+Gõ:  hoàn ứng        →  mục “6. Công tác phí và hoàn ứng chi phí” · trang 2
+Gõ:  nghỉ thai sản   →  Không tìm thấy (sổ tay mẫu không có quy định này; ứng dụng không tự viết thêm)
+```
+
+**Mục tiêu kỹ thuật.**
 
 1. Nhận diện tiêu đề nhiều cấp và đúng phạm vi mục.
 2. Giữ đúng thứ tự văn bản, hình, khung mã.
 3. BM25 không phân biệt dấu.
-4. Nhanh từ câu hỏi thứ hai, kiểm thử đầy đủ.
+4. Mọi câu trả lời ghi nguồn; không có thì nói không có.
+5. Nhanh từ câu hỏi thứ hai, kiểm thử đầy đủ, kể cả trên trình duyệt thật.
 
 ## 2. Phương pháp và kiến trúc
 
@@ -38,23 +58,31 @@
 
 | Hạng mục | Kết quả |
 |---|---|
+| Mở đúng mục theo tên (60 câu hỏi có nhãn, 26 câu loại này) | 25/26 = 96,2 %, kể cả gõ không dấu, sai dấu, sai một chữ cái |
+| Tìm theo nội dung (27 câu) | Recall@5 0,642 · MRR 0,796 |
+| Câu hỏi không có trong tài liệu (7 câu) | 6/7 câu được báo đúng là không có; 1 câu vẫn nhận 2 đoạn chỉ trùng từ |
 | Tìm theo nội dung, các lần sau | 0,8 ms (2 trang) · 4 ms (200 trang) |
 | Mở tài liệu 200 trang | khoảng 1 giây |
-| Kiểm thử | 450 ca, độ phủ dòng 96,5% |
-| CI | Linux và Windows, Python 3.10 và 3.12, Docker health check |
+| Kiểm thử | 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 % |
+| Giao diện trên Chrome thật | 43 điều kiểm tra ở bề ngang máy tính và điện thoại cảm ứng, chạy trong CI |
+| CI | Lint; kiểm thử trên Linux và Windows, Python 3.10 và 3.12; phiên bản thấp nhất; giao diện trên Chrome với Streamlit thấp nhất và mới nhất; Docker health check |
+
+Cách đo và từng câu chưa đạt: [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## 4. Giới hạn và hướng tiếp theo
 
 **Giới hạn.**
 
-- Cần PDF có lớp văn bản, chưa có OCR.
-- Tìm theo từ khóa, chưa theo ngữ nghĩa.
+- Cần PDF có lớp văn bản, chưa có OCR; mục phải có tiêu đề đánh số (`1. Tên mục`, `III.2. Tên mục`).
+- Tìm theo từ khoá, chưa theo ý nghĩa: gõ sai một chữ cái (`embeding`) hoặc diễn đạt khác văn bản thường không ra kết quả.
+- Bộ câu hỏi đánh giá nhỏ (60 câu), do chính dự án soạn, trên các PDF tự dựng; chưa đo trên tài liệu thật của một doanh nghiệp.
+- Chưa có đăng nhập: ai có đường dẫn chứa mã phiên đều mở được notebook đó trong 24 giờ.
 
 **Hướng tiếp theo.**
 
-1. Nối kho vector để tìm theo ngữ nghĩa.
-2. Thêm OCR.
-3. Hỏi trên nhiều tài liệu cùng lúc.
+1. Nối kho vector để tìm theo ý nghĩa; so khớp gần đúng cho từ gõ sai.
+2. Thêm OCR cho bản quét.
+3. Đăng nhập và phân quyền theo nhóm; hỏi trên nhiều tài liệu cùng lúc.
 
 ## 5. Tài liệu tham khảo
 
@@ -63,7 +91,7 @@
 3. Artifex. *PyMuPDF Documentation.*
 4. W3C (2023). *Web Content Accessibility Guidelines (WCAG) 2.2.*
 
-Kiến trúc: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Đo tốc độ: [docs/BENCHMARK.md](docs/BENCHMARK.md) · Tham khảo thiết kế: [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md).
+Kiến trúc: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Đo tốc độ và chất lượng: [docs/BENCHMARK.md](docs/BENCHMARK.md) · Tham khảo thiết kế: [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md).
 
 ---
 
@@ -78,10 +106,13 @@ văn bản, hình, khung mã, khung ghi chú — **theo đúng thứ tự trong 
 số trang để đối chiếu.
 
 ```text
+Bạn gõ:      3. Nghỉ phép năm        (hoặc chỉ "nghỉ phép", "nghi phep")
+Ứng dụng:    nguyên văn mục 3 của sổ tay → dòng nguồn: tệp, trang, mục
+
 Bạn gõ:      4. Giả mã
 Ứng dụng:    tiêu đề mục → ảnh khung mã cắt nguyên từ PDF, kèm bản chữ để sao chép
 
-Bạn gõ:      đệ quy
+Bạn gõ:      mảng đã sắp xếp
 Ứng dụng:    các đoạn văn khớp nhất, tô sáng từ khớp, gom theo mục, kèm số trang
 ```
 
@@ -135,15 +166,23 @@ mọi câu trả lời đều là nội dung nguyên văn của tài liệu, nê
   còn giữ một bảng dự phòng nhỏ gồm các phép thay thế chính xác.
 - **Sạch header/footer.** Chữ lặp lại ở lề trên/dưới của các trang và số trang
   được loại tự động; đoạn văn của thân bài được giữ nguyên.
+- **Ghi nguồn.** Cuối mỗi mục và mỗi hình là dòng nguồn: tên tệp, trang, tên
+  mục; mỗi kết quả tìm theo nội dung ghi số trang. Người đọc mở bản gốc đúng chỗ
+  để kiểm chứng.
 - **Biết nói "không tìm thấy".** Khi không có gì phù hợp, ứng dụng nói rõ và gợi
   ý các mục gần nhất để bấm.
+- **Tải lại trang không mất notebook.** Đường dẫn có mã phiên (`?phien=…`); tải
+  lại trang hay mở lại đường dẫn trong 24 giờ thì tài liệu, câu đang xem và lịch
+  sử vẫn còn.
 - **Nhanh từ câu hỏi thứ hai.** Kết quả phân tích tài liệu được nhớ lại, xem
   [Hiệu năng](#hiệu-năng).
 - **Riêng tư theo phiên.** Mỗi phiên trình duyệt có thư mục tạm riêng; dữ liệu
   của phiên không hoạt động quá 24 giờ được dọn tự động.
 - **Giao diện gọn, dễ dùng.** Nền trắng và một màu nhấn; mọi cặp chữ/nền đạt
-  tương phản WCAG 2.2 AA (có kiểm thử tự động); nút cao tối thiểu 44 px; toàn bộ
-  nhãn bằng tiếng Việt, kể cả ô tải tệp; trên điện thoại thanh bên tự gập lại.
+  tương phản WCAG 2.2 AA (có kiểm thử tự động); trên màn hình cảm ứng mọi nút
+  cao tối thiểu 44 px; toàn bộ chữ bằng tiếng Việt, kể cả ô tải tệp và thông báo
+  lỗi của nó (thay ngay trong trang, nên trình đọc màn hình cũng đọc tiếng Việt);
+  trên điện thoại thanh bên tự gập lại.
   Chi tiết ở [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md).
 
 ### Bắt đầu nhanh
@@ -181,8 +220,8 @@ docker build -t khanh-ai-notebook .
 docker run --rm -p 8501:8501 khanh-ai-notebook
 ```
 
-Ứng dụng mở tại <http://localhost:8501>. Chưa có PDF trong tay? Nhấn
-**"Dùng thử với tài liệu mẫu"** ở màn hình đầu.
+Ứng dụng mở tại <http://localhost:8501>. Chưa có PDF trong tay? Bấm **Sổ tay
+nhân viên (công ty hư cấu)** hoặc **Bài giảng tìm kiếm nhị phân** ở màn hình đầu.
 
 ![Màn hình chào](docs/images/01-man-hinh-chao.jpg)
 
@@ -195,9 +234,14 @@ docker run --rm -p 8501:8501 khanh-ai-notebook
 2. **Hỏi** bằng một trong ba cách: gõ tên mục hoặc từ khoá vào ô tìm rồi nhấn
    Enter (hoặc nút *Tìm*), bấm một gợi ý, hoặc bấm một dòng trong *Dàn ý* ở thanh
    bên — mục đang đọc được tô nền trong dàn ý.
-3. **Đọc.** Phía trên câu trả lời là dòng nguồn: tên tệp, khoảng trang, số khối
-   văn bản và số ảnh đã cắt. Cuối mỗi mục có nút *Mục trước* / *Mục tiếp* để đọc
-   liền một mạch. Các câu hỏi đã xem nằm ở *Đã xem gần đây*.
+3. **Đọc.** Phía trên câu trả lời là tên tệp, khoảng trang, số khối văn bản và
+   số ảnh đã cắt; cuối câu trả lời là dòng *Nguồn* (tệp, trang, mục) để đối chiếu
+   với bản gốc. Cuối mỗi mục có nút *Mục trước* / *Mục tiếp* để đọc liền một
+   mạch. Các câu hỏi đã xem nằm ở *Đã xem gần đây*.
+
+Đường dẫn trên thanh địa chỉ mang mã phiên (`?phien=…`): tải lại trang hay mở lại
+đường dẫn trong 24 giờ thì notebook vẫn còn. Ai có đường dẫn này cũng mở được
+notebook đó, nên đừng gửi nó cho người không được xem tài liệu.
 
 Khung *Thiết lập* ở cuối thanh bên gom các việc ít dùng: đổi tên notebook, *Hiện
 thông tin kỹ thuật* (dữ liệu thô của câu trả lời, khi cần tìm lỗi) và *Xoá
@@ -224,24 +268,28 @@ khanh-ai-notebook/
 │   │   └── text.py, spacing.py, boilerplate.py   xử lý chuỗi
 │   ├── services/             Tầng nghiệp vụ
 │   │   ├── query.py            câu hỏi → câu trả lời
-│   │   └── storage.py          tệp tải lên và ảnh, theo từng phiên
+│   │   └── storage.py          tệp tải lên, ảnh và notebook.json, theo từng phiên
 │   ├── ui/                   Tầng giao diện (nơi duy nhất dùng Streamlit)
 │   │   ├── page.py             lắp ráp trang
 │   │   ├── sidebar.py          nguồn, dàn ý, lịch sử, thiết lập
 │   │   ├── reader.py           ô hỏi, gợi ý, câu trả lời
 │   │   ├── uploads.py          ô tải tệp: lưu và thêm tệp ngay khi thả
-│   │   ├── components.py       dựng HTML và vẽ câu trả lời
-│   │   ├── state.py            trạng thái phiên
+│   │   ├── components.py       dựng HTML và vẽ câu trả lời, dòng nguồn
+│   │   ├── state.py            trạng thái phiên; ảnh chụp notebook để tải lại trang
+│   │   ├── i18n.py, i18n.js    Việt hoá chữ gốc của Streamlit ngay trong trang
 │   │   ├── theme.py, styles.css   bảng màu và CSS
 │   │   └── data.py, compat.py     bộ đệm; khác biệt giữa các bản Streamlit
 │   └── vectorstore/          Kho vector ChromaDB (tuỳ chọn, chưa nối vào giao diện)
 ├── tests/                    Bộ kiểm thử (pytest)
-├── samples/                  Tài liệu mẫu (do dự án tự soạn)
+├── samples/                  Hai tài liệu mẫu do dự án tự soạn: sổ tay nhân viên (công ty hư cấu), bài giảng
 ├── scripts/
 │   ├── start.ps1             Cài đặt và chạy trên Windows
-│   ├── check.ps1             Chạy lint, kiểm tra định dạng và kiểm thử
+│   ├── check.ps1             Chạy lint, kiểm tra định dạng và kiểm thử (-Ui: cả giao diện)
+│   ├── ui_check.mjs          Kiểm tra giao diện trên Chrome thật (máy tính, điện thoại)
 │   ├── benchmark.py          Đo tốc độ
-│   └── make_sample_pdf.py    Dựng lại tài liệu mẫu
+│   ├── evaluate.py           Đo chất lượng tìm mục và tìm kiếm trên câu hỏi có nhãn
+│   ├── make_sample_pdf.py    Dựng lại bài giảng mẫu
+│   └── make_handbook_pdf.py  Dựng lại sổ tay nhân viên mẫu
 ├── docs/                     Kiến trúc, tham khảo thiết kế, số đo, ảnh màn hình
 ├── .github/workflows/ci.yml  Kiểm tra tự động (GitHub Actions)
 ├── Dockerfile                Ảnh chạy ứng dụng
@@ -299,34 +347,49 @@ PowerShell chặn chạy script, dùng
 `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1` như ở phần
 [Bắt đầu nhanh](#bắt-đầu-nhanh).
 
-Bộ kiểm thử có 450 ca (449 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
+Bộ kiểm thử có 493 ca (492 đạt, 1 bỏ qua), độ phủ dòng 96,5 %, gồm ba lớp:
 
 - **Đơn vị** — xử lý chuỗi, nhận diện tiêu đề, phân loại khối, BM25, dựng HTML,
   trạng thái phiên, độ tương phản màu theo WCAG.
-- **Trên PDF thật** — tài liệu mẫu tiếng Việt do dự án tự soạn (`samples/`) và
-  các PDF dựng ngay trong lúc chạy (mục nhiều cấp, hình có chú thích, khung ghi
-  chú, trang mục lục, header/footer).
+- **Trên PDF thật** — hai tài liệu mẫu tiếng Việt do dự án tự soạn (`samples/`)
+  và các PDF dựng ngay trong lúc chạy (mục nhiều cấp, hình có chú thích, khung
+  ghi chú, trang mục lục, header/footer). Với sổ tay mẫu: hỏi một quy định ra
+  đúng mục, và hỏi điều sổ tay không có thì nhận “Không tìm thấy”.
 - **Cả ứng dụng** — `tests/test_app.py` chạy ứng dụng bằng
-  `streamlit.testing.v1.AppTest`: mở tài liệu, hỏi, tìm, bấm gợi ý, xoá notebook.
-  Bỏ qua lớp này bằng `python -m pytest -m "not ui"`.
+  `streamlit.testing.v1.AppTest`: mở tài liệu, hỏi, tìm, bấm gợi ý, dòng nguồn,
+  tải lại trang theo mã phiên, xoá notebook. Bỏ qua lớp này bằng
+  `python -m pytest -m "not ui"`.
+
+AppTest không vẽ CSS và không chạy JavaScript, nên phần giao diện phụ thuộc vào
+trình duyệt được kiểm riêng bằng `scripts/ui_check.mjs` (Node 22+ và Chrome): mở
+ứng dụng đang chạy ở bề ngang máy tính (1280×800) và điện thoại cảm ứng (375×812),
+rồi đo 43 điều — chữ tiếng Việt của ô tải tệp và lỗi của nó, thẻ gợi ý rộng vừa
+chữ, thẻ kết quả rộng bằng hàng tìm kiếm, nút cao ≥ 44 px trên màn hình cảm ứng,
+dòng nguồn, không tràn ngang, tải lại trang không mất notebook. Chạy trên máy:
+
+```powershell
+.\scripts\check.ps1 -Ui
+```
 
 Ca bị bỏ qua thuộc cặp kiểm thử `chromadb` loại trừ nhau: một ca chỉ chạy khi
 `chromadb` dùng được, ca kia chỉ chạy khi không, nên lần chạy nào cũng có đúng
 một ca của cặp này bị bỏ qua.
 
-Tài liệu mẫu được dựng lại bằng `python scripts/make_sample_pdf.py`. Script cần
+Tài liệu mẫu được dựng lại bằng `python scripts/make_sample_pdf.py` (bài giảng)
+và `python scripts/make_handbook_pdf.py` (sổ tay); cùng phông và cùng bản
+PyMuPDF thì ra đúng từng byte như tệp trong kho. Hai script cần
 năm tệp phông DejaVu: `DejaVuSerif.ttf`, `DejaVuSerif-Bold.ttf`,
 `DejaVuSerif-Italic.ttf`, `DejaVuSans.ttf` và `DejaVuSansMono.ttf`. Mỗi tệp được
 tìm riêng: trước hết trong thư mục `--font-dir`, rồi trong matplotlib nếu đã cài
 (matplotlib kèm đủ cả năm tệp), rồi trong các thư mục phông thường gặp của
-Linux/macOS. Nhiều ca kiểm thử dựa vào nội dung và bố cục của tài liệu này, nên
-sau khi dựng lại cần chạy lại `python -m pytest`.
+Linux/macOS. Nhiều ca kiểm thử dựa vào nội dung và bố cục của hai tài liệu này,
+nên sau khi dựng lại cần chạy lại `python -m pytest`.
 
 | Công cụ | Vai trò | Cấu hình |
 | --- | --- | --- |
 | [ruff](https://docs.astral.sh/ruff/) | Lint (`E, F, I, B, UP, SIM`) và định dạng | `pyproject.toml` |
 | pytest-cov | Kiểm thử thất bại nếu độ phủ dưới 90 % | `pyproject.toml` |
-| GitHub Actions | Bốn việc chạy song song: lint; kiểm thử trên Linux/Windows × Python 3.10/3.12; kiểm thử với phiên bản thấp nhất; build ảnh Docker và chờ health check | `.github/workflows/ci.yml` |
+| GitHub Actions | Năm việc chạy song song: lint; kiểm thử trên Linux/Windows × Python 3.10/3.12; kiểm thử với phiên bản thấp nhất; giao diện trên Chrome headless với Streamlit thấp nhất và mới nhất (lưu ảnh chụp từng bước 7 ngày); build ảnh Docker và chờ health check | `.github/workflows/ci.yml` |
 | Docker | `python:3.12-slim`, chạy bằng người dùng thường, có health check | `Dockerfile` |
 
 Các môi trường đã chạy đạt toàn bộ kiểm thử:
@@ -401,6 +464,12 @@ Cần `chromadb >= 0.5` — các bản 0.4.x không chạy được với NumPy 
   "hàm tự gọi lại chính nó". Tìm theo ý nghĩa cần mô hình tạo vector, chưa có
   trong bản này.
 - **Bộ nhớ đệm nằm trong tiến trình**, không chia sẻ giữa nhiều máy chủ.
+- **Chưa có đăng nhập.** Notebook gắn với mã phiên trong đường dẫn; ai có đường
+  dẫn đều mở được nó trong 24 giờ. Muốn dùng chung cho cả công ty cần thêm đăng
+  nhập và phân quyền.
+- **Số đo chất lượng còn nhỏ.** 60 câu hỏi do chính dự án soạn, trên các PDF tự
+  dựng; chưa đo trên tài liệu thật của một doanh nghiệp (xem
+  [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 
 ### Tài liệu thêm
 
@@ -408,5 +477,5 @@ Cần `chromadb >= 0.5` — các bản 0.4.x không chạy được với NumPy 
   PDF, BM25, bộ nhớ đệm và các quyết định thiết kế.
 - [docs/DESIGN_REFERENCES.md](docs/DESIGN_REFERENCES.md) — tài liệu tham khảo về
   thiết kế web/UX và cách từng nguyên tắc được áp dụng vào giao diện.
-- [docs/BENCHMARK.md](docs/BENCHMARK.md) — kết quả đo tốc độ.
+- [docs/BENCHMARK.md](docs/BENCHMARK.md) — kết quả đo tốc độ và chất lượng tìm kiếm.
 - [CHANGELOG.md](CHANGELOG.md) — lịch sử thay đổi.
