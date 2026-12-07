@@ -77,7 +77,7 @@ class TestEmptyState:
 
     def test_says_what_problem_it_solves_with_input_and_output(self, app):
         page = _page(app)
-        for term in ("Bài toán", "Đầu vào", "Đầu ra", "Dùng vào"):
+        for term in ("Bài toán", "Đầu vào", "Đầu ra", "Dùng vào", "Chưa làm được"):
             assert f"<dt>{term}</dt>" in page
         assert "không gửi cho dịch vụ bên ngoài" in page
 
@@ -107,7 +107,7 @@ class TestReading:
         app = _ask(reading, "4. Giả mã")
         page = _page(app)
         assert '<span class="nb-chip">Mục</span>' in page
-        assert "<span>trang 1</span>" in page and "1 ảnh cắt từ PDF" in page
+        assert "<span>trang 1</span>" in page and "1 hình hoặc khung mã" in page
         assert 'aria-level="2">4. Giả mã</div>' in page
         assert len(_images(app)) == 1
         # Khung mã là ảnh; phần văn bản thay thế phải có để đọc bằng trình đọc màn hình và để sao chép.

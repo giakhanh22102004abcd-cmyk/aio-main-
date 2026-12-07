@@ -284,13 +284,13 @@ def page_span_label(first: int, last: int) -> str:
 
 
 def section_details(content: SectionContent, source_name: str) -> list[str]:
-    """Các ý của dòng nguồn: tệp, khoảng trang, số khối văn bản và ảnh."""
+    """Các ý của dòng nguồn: tệp, khoảng trang, số đoạn văn và hình (lời thường, không từ kỹ thuật)."""
     details = [source_name, page_span_label(*content.page_span)]
     texts, images = content.count("text"), content.count("image")
     if texts:
-        details.append(f"{texts} khối văn bản")
+        details.append(f"{texts} đoạn văn")
     if images:
-        details.append(f"{images} ảnh cắt từ PDF")
+        details.append(f"{images} hình hoặc khung mã")
     return details
 
 

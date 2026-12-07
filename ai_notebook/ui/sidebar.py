@@ -153,7 +153,7 @@ def _settings_section(state: NotebookState, storage: NotebookStorage) -> None:
             st.button("Xoá notebook…", key="nb_reset", on_click=state.request_reset, **stretch(st.button))
             return
 
-        st.warning("Xoá mọi tài liệu đã tải lên, ảnh đã cắt và lịch sử của phiên này?")
+        st.warning("Xoá mọi tài liệu đã tải lên và lịch sử xem của notebook này?")
         confirm, cancel = st.columns(2)
         confirm.button(
             "Xoá hết",
@@ -176,7 +176,7 @@ def _footer(settings: Settings) -> None:
     hours = f"{settings.session_ttl_hours:g}"
     components.render_html(
         '<div class="nb-side-footer">'
-        f"Tệp chỉ được lưu tạm cho phiên này và tự xoá sau {components.escape(hours)} giờ không dùng."
+        f"Tài liệu chỉ được lưu tạm và tự xoá sau {components.escape(hours)} giờ không dùng."
         f"<br>Phiên bản {components.escape(__version__)}"
         "</div>"
     )

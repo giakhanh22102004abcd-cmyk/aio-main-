@@ -66,6 +66,7 @@ class TestAnswer:
         answer = service.answer(sample_pdf, "Cài đặt Java nâng cao", tmp_path)
         assert answer.kind is AnswerKind.MESSAGE and not answer.found
         assert "Không tìm thấy" in answer.message
+        assert "2–3 từ khoá" in answer.message  # chỉ cách hỏi lại, bằng lời thường
         assert "5. Cài đặt Python (vòng lặp)" in answer.suggestions
 
     def test_keywords_fall_back_to_content_search(self, service, sample_pdf, tmp_path):

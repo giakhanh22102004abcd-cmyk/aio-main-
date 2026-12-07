@@ -202,7 +202,7 @@ async function welcomeScreen(prefix) {
   check(`${prefix}không còn chữ tiếng Anh của Streamlit`, welcome.english === null, welcome.english);
   check(`${prefix}iframe nạp i18n.js không chiếm chỗ`, welcome.loaderHeight === 0, welcome.loaderHeight);
   check(`${prefix}không tràn ngang`, welcome.overflow <= 0, welcome.overflow);
-  check(`${prefix}nói rõ bài toán, đầu vào, đầu ra, dùng vào việc gì`, welcome.facts.join("|") === "Bài toán|Đầu vào|Đầu ra|Dùng vào", welcome.facts);
+  check(`${prefix}nói rõ bài toán, đầu vào, đầu ra, dùng vào việc gì, chưa làm được gì`, welcome.facts.join("|") === "Bài toán|Đầu vào|Đầu ra|Dùng vào|Chưa làm được", welcome.facts);
   check(`${prefix}có hai tài liệu mẫu, sổ tay doanh nghiệp đứng trước`, welcome.samples[0] === "Sổ tay nhân viên (công ty hư cấu)" && welcome.samples.length === 2, welcome.samples);
   return welcome;
 }

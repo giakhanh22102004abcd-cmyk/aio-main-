@@ -40,9 +40,10 @@ _TOC_QUERIES = {"toc", "dan y", "outline", "table of contents"}
 #: Tiền tố yêu cầu tìm theo nội dung, viết trước dấu hai chấm: "tìm: đệ quy".
 _SEARCH_PREFIXES = {"tim", "tim kiem", "search", "find"}
 
+#: Lời nhắn cho người dùng, không dùng từ kỹ thuật ("lớp văn bản", "OCR").
 NO_TEXT_LAYER = (
-    "Tài liệu này chỉ gồm ảnh quét, không có lớp văn bản nên chưa thể tìm theo mục. "
-    "Hãy chạy nhận dạng chữ (OCR) cho tệp rồi tải lại."
+    "Tài liệu này là ảnh chụp hoặc bản scan, ứng dụng chưa đọc được chữ trong đó. "
+    "Hãy dùng bản PDF xuất thẳng từ Word hay phần mềm soạn thảo."
 )
 
 
@@ -164,7 +165,9 @@ class NotebookService:
                 closest = primary_headings(headings)[:MAX_SUGGESTIONS]
             return _message(
                 query,
-                f"Không tìm thấy mục “{query}” trong tài liệu.",
+                # Câu hỏi dài như khi nói chuyện thường rơi vào đây: chỉ cách hỏi lại.
+                f"Không tìm thấy “{query}” trong tài liệu. Hãy gõ ngắn hơn: tên mục hoặc 2–3 từ khoá "
+                "có trong tài liệu, hoặc bấm một mục dưới đây.",
                 suggestions=tuple(heading.title for heading in closest),
             )
 

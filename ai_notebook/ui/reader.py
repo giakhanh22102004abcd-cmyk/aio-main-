@@ -14,6 +14,7 @@ import streamlit as st
 from ..config import Settings
 from ..models import DocumentOutline, SectionContent
 from ..services import NotebookService, NotebookStorage
+from ..services.query import NO_TEXT_LAYER
 from . import components, uploads
 from .compat import stretch
 from .data import load_outline
@@ -34,7 +35,11 @@ PURPOSE = (
         "Tìm một quy định trong sổ tay, quy trình hay tài liệu kỹ thuật dài mất nhiều thời gian; "
         "trả lời theo trí nhớ thì dễ sai.",
     ),
-    ("Đầu vào", "Tệp PDF có lớp chữ, và một câu hỏi: tên mục, “Mục lục”, “Hình 2” hoặc vài từ khoá."),
+    (
+        "Đầu vào",
+        "Tệp PDF xuất từ Word hay phần mềm soạn thảo (bôi đen chọn được chữ), "
+        "và một câu hỏi: tên mục, “Mục lục”, “Hình 2” hoặc vài từ khoá.",
+    ),
     (
         "Đầu ra",
         "Nguyên văn phần đó trong PDF, đúng thứ tự, kèm nguồn: tệp, trang, mục. "
@@ -44,6 +49,12 @@ PURPOSE = (
         "Dùng vào",
         "Tra cứu quy định nội bộ, hướng dẫn nhân viên mới, đọc nhanh tài liệu kỹ thuật và bài giảng. "
         "Tài liệu được xử lý ngay trên máy chủ chạy ứng dụng, không gửi cho dịch vụ bên ngoài.",
+    ),
+    (
+        "Chưa làm được",
+        "Chưa hiểu câu hỏi dài như khi nói chuyện, cũng chưa hiểu từ đồng nghĩa: gõ “nghỉ phép” "
+        "thay cho “được nghỉ phép bao nhiêu ngày”, gõ đúng chữ trong tài liệu (“làm việc từ xa”, "
+        "không phải “làm ở nhà”). Chưa đọc được ảnh chụp hay bản scan. Mỗi lần hỏi trên một tài liệu.",
     ),
 )
 
@@ -76,12 +87,7 @@ def render(
         components.render_html(components.note_html(error))
         return
     if not outline.has_text_layer:
-        components.render_html(
-            components.note_html(
-                "Tài liệu này chỉ gồm ảnh quét nên chưa tìm theo mục được. "
-                "Hãy chạy nhận dạng chữ (OCR) cho tệp rồi tải lại."
-            )
-        )
+        components.render_html(components.note_html(NO_TEXT_LAYER))
         return
 
     query = _query_form(state)

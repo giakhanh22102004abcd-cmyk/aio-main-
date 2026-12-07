@@ -47,6 +47,12 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
   44 px.
 - Ô hỏi gợi ý “4. Giả mã” cả khi mở tài liệu khác; nay là chữ chung cho mọi tài
   liệu, còn ví dụ trong “Các cách hỏi” lấy từ chính tài liệu đang mở.
+- Chữ trên màn hình bỏ từ kỹ thuật (“lớp chữ”, “OCR”, “khối văn bản”, “ảnh cắt
+  từ PDF”, “phiên”). Màn hình chào thêm dòng “Chưa làm được”, nói bằng lời thường
+  những gì ứng dụng chưa làm: câu hỏi dài, từ đồng nghĩa, bản scan, hỏi nhiều tài
+  liệu một lúc. Khi không tìm thấy, ứng dụng nhắc gõ ngắn hơn (tên mục hoặc 2–3
+  từ khoá): tự dùng thử cho thấy câu hỏi kiểu “được nghỉ phép bao nhiêu ngày”
+  không ra kết quả.
 
 ### Thay đổi
 
