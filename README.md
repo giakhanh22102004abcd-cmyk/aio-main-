@@ -1,3 +1,5 @@
+[![Khánh AI Notebook · Tra cứu PDF · Đặng Gia Khánh](docs/images/portfolio-cover.jpg)](https://giakhanh22102004abcd-cmyk.github.io/#du-an-pdf)
+
 # Khánh AI Notebook · Tra cứu PDF theo mục và từ khóa
 
 [Portfolio](https://giakhanh22102004abcd-cmyk.github.io/) · [Dự án trên website](https://giakhanh22102004abcd-cmyk.github.io/#du-an-pdf) · [Nhật ký dự án](https://app.notion.com/p/Kh-nh-AI-Notebook-2759a2d4506982cca336811d545effdb) · [CV PDF](https://giakhanh22102004abcd-cmyk.github.io/assets/Dang-Gia-Khanh-CV.pdf)
@@ -8,23 +10,28 @@
 
 ## Kết quả và phạm vi
 
-Nhóm tự soạn **83 câu hỏi có nhãn** trên các PDF mẫu. Kết quả ngày 07/12/2026 cho thấy cách người dùng đặt câu hỏi ảnh hưởng rõ đến khả năng tìm đúng đoạn.
+Ngày 07/12/2026, nhóm đánh giá 83 câu hỏi tự gán nhãn trên các PDF mẫu. Bảng dưới đây tách kết quả theo cách người đọc đặt câu hỏi.
 
-| Dạng câu hỏi | Số câu | Kết quả |
-| --- | ---: | --- |
-| Nhớ tên mục | 26 | Mở đúng mục ngay ở vị trí đầu với **25/26** câu |
-| Tìm theo nội dung | 27 | Recall@5 đạt **0,660**, MRR đạt 0,796 |
-| Hỏi bằng câu tự nhiên | 20 | **12/20** câu có ít nhất một đoạn liên quan trong 5 kết quả đầu |
-| Tài liệu không có đáp án | 10 | 6/10 câu được xử lý đúng, 4 câu vẫn trả về đoạn trùng từ |
+| Truy vấn | Phép đo | Kết quả |
+| --- | --- | ---: |
+| Theo tên mục | Đúng ở vị trí đầu | **25/26** |
+| Theo nội dung | Recall@5 | 0,660 |
+| Theo nội dung | MRR | 0,796 |
+| Câu tự nhiên | Có đoạn đúng ở top 5 | 12/20 |
+| Không có đáp án | Xử lý đúng | 6/10 |
 
-Recall@5 đo tỉ lệ các đoạn liên quan xuất hiện trong năm kết quả đầu, lấy trung bình theo truy vấn. MRR phản ánh vị trí của kết quả đúng đầu tiên. Với câu hỏi tự nhiên, hệ thống vẫn có thể trả về đoạn khớp từ nhưng không trả lời được câu hỏi. Người dùng cần kiểm tra trang gốc.
+Nhóm dùng cùng 27 câu hỏi theo nội dung để tính Recall@5 và MRR. Recall@5 đo tỉ lệ các đoạn liên quan trong tài liệu xuất hiện ở năm kết quả đầu, lấy trung bình theo truy vấn. MRR là trung bình nghịch đảo thứ hạng của kết quả đúng đầu tiên.
+
+Ở 4 trong 10 câu không có đáp án, ứng dụng vẫn trả về đoạn trùng từ. Người đọc cần kiểm tra lại trang gốc.
 
 ### Tốc độ trên một PDF mẫu 200 trang
 
-| Tìm theo nội dung | Trung vị | Khoảng đo |
+| Lượt tra cứu | Trung vị | Khoảng đo |
 | --- | ---: | ---: |
-| Chưa có bộ nhớ đệm, gồm phân tích PDF, lập chỉ mục và truy vấn | **1.226 ms** | 1.149–1.312 ms |
-| Dùng lại chỉ mục của cùng tệp | **4,04 ms** | 3,74–6,63 ms |
+| Lần đầu | 1.226 ms | 1.149–1.312 ms |
+| Dùng lại chỉ mục | **4,04 ms** | 3,74–6,63 ms |
+
+Lần đầu bao gồm cả phân tích PDF, lập chỉ mục và truy vấn. Những lần sau dùng lại chỉ mục của cùng tệp.
 
 [Báo cáo ngày 05/12/2026](docs/BENCHMARK.md) ghi 7 lượt đo cho mỗi thao tác trên Windows 11, Python 3.11.9, PyMuPDF 1.24.0 và Streamlit 1.35.0. Tài liệu sinh tự động có 840 đoạn văn. Tốc độ trên thiết bị khác hoặc PDF có bố cục khác có thể thay đổi.
 
@@ -34,19 +41,26 @@ Recall@5 đo tỉ lệ các đoạn liên quan xuất hiện trong năm kết qu
 2. Đọc [mã xếp hạng BM25](ai_notebook/pdf/search.py), [chương trình đánh giá](scripts/evaluate.py) và [phép đo tốc độ](scripts/benchmark.py). Sau khi cài đặt, chạy hai lệnh ở mục **Đo lại**.
 3. [Nhật ký thay đổi](CHANGELOG.md) ghi **506 kiểm thử đạt, 1 bỏ qua và độ phủ dòng mã 96,6%**. Hai ca về ChromaDB áp dụng cho hai điều kiện cài đặt loại trừ nhau. Độ phủ dòng cho biết phần mã được chạy khi kiểm thử. Chất lượng tìm kiếm được đo riêng bằng bộ câu hỏi ở trên.
 
-| Xem một mục | Tìm theo nội dung |
-| --- | --- |
-| ![Một mục có khung mã](docs/images/02-xem-mot-muc.jpg) | ![Kết quả tìm theo nội dung](docs/images/03-tim-theo-noi-dung.jpg) |
+<details>
+<summary>Xem giao diện tra cứu theo mục và theo nội dung</summary>
+
+![Một mục có khung mã](docs/images/02-xem-mot-muc.jpg)
+
+![Kết quả tìm theo nội dung](docs/images/03-tim-theo-noi-dung.jpg)
+
+</details>
 
 ## Một lượt tra cứu
 
 Chọn **Sổ tay nhân viên** của công ty hư cấu trên màn hình đầu, sau đó thử lần lượt ba cụm từ.
 
-| Nội dung nhập | Kết quả cần quan sát |
+| Nội dung nhập | Kết quả cần đối chiếu |
 | --- | --- |
-| `nghỉ phép` | Mở mục 3 “Nghỉ phép năm” và đối chiếu trang 1 |
-| `hoàn ứng` | Mở mục 6 “Công tác phí và hoàn ứng chi phí” ở trang 2 |
-| `tìm: hoàn ứng` | Đọc các đoạn được xếp hạng và kiểm tra từ khóa tô sáng |
+| `nghỉ phép` | Mục 3, trang 1 |
+| `hoàn ứng` | Mục 6, trang 2 |
+| `tìm: hoàn ứng` | Các đoạn được xếp hạng |
+
+Hai lượt đầu mở mục “Nghỉ phép năm” và “Công tác phí và hoàn ứng chi phí”. Lượt cuối tô sáng từ khóa trong các đoạn liên quan.
 
 Có thể thêm nhiều PDF và chuyển tệp ở thanh bên. Mỗi lượt tra cứu áp dụng cho **tài liệu đang chọn**. Hệ thống trích nguyên văn từ PDF và không gọi mô hình ngôn ngữ để viết lại câu trả lời.
 
@@ -89,13 +103,17 @@ docker run --rm -p 127.0.0.1:8501:8501 khanh-ai-notebook
 
 Ứng dụng đọc các thiết lập trong [config.py](ai_notebook/config.py). Có thể thay đổi bằng biến môi trường.
 
-| Biến môi trường | Mặc định | Ý nghĩa |
+Mỗi tên biến trong bảng có tiền tố `AI_NOTEBOOK_`. Ví dụ, biến đặt thư mục lưu dữ liệu là `AI_NOTEBOOK_RUNTIME_DIR`.
+
+| Tên sau tiền tố | Công dụng | Mặc định |
 | --- | --- | --- |
-| `AI_NOTEBOOK_RUNTIME_DIR` | `runtime/` trong dự án | Nơi lưu tệp tải lên và ảnh đã cắt |
-| `AI_NOTEBOOK_PDF_ZOOM` | `2.0` | Độ phóng khi cắt ảnh (2.0 = 144 dpi) |
-| `AI_NOTEBOOK_REFLOW` | `true` | Nối các dòng bị ngắt mềm thành đoạn văn |
-| `AI_NOTEBOOK_SHOW_COPY_TEXT` | `false` | Hiện khung văn bản trích xuất của cả mục |
-| `AI_NOTEBOOK_DEV` | `false` | Chế độ phát triển có thêm nút xem dữ liệu thô của câu trả lời |
+| `RUNTIME_DIR` | Lưu tệp và ảnh | `runtime/` |
+| `PDF_ZOOM` | Phóng ảnh | `2.0` |
+| `REFLOW` | Nối dòng | `true` |
+| `SHOW_COPY_TEXT` | Hiện bản chữ | `false` |
+| `DEV` | Xem dữ liệu thô | `false` |
+
+Ứng dụng lưu tệp tải lên và ảnh đã cắt trong thư mục dự án. Mức phóng ảnh mặc định tương ứng 144 dpi. Bật `AI_NOTEBOOK_SHOW_COPY_TEXT` để sao chép văn bản của cả mục. Chế độ phát triển cho phép xem dữ liệu thô của câu trả lời.
 
 Nếu thay đổi giới hạn tải tệp, cập nhật cả `max_upload_mb` và `server.maxUploadSize` trong [cấu hình Streamlit](.streamlit/config.toml).
 
