@@ -37,6 +37,10 @@ Lần đầu bao gồm cả phân tích PDF, lập chỉ mục và truy vấn. N
 
 ## Cách kiểm chứng
 
+**Một truy vấn trả sai kết quả.** Với câu “bao lâu thì được thanh toán hoàn ứng”, tài liệu có một đoạn trả lời đúng. Hệ thống trả về một đoạn khác, nên cả Recall@5 và thứ hạng nghịch đảo của câu này đều bằng 0. Mở [ca hoi-15](docs/BENCHMARK.md#L108), xem [cách BM25 xếp hạng đoạn](ai_notebook/pdf/search.py#L184-L260) và [cách tính hai chỉ số](scripts/evaluate.py#L283-L309).
+
+Trong 20 câu hỏi tự nhiên, **12/20** đo số câu có ít nhất một đoạn đúng trong năm kết quả đầu. **Recall@5 là 0,562** vì một câu có thể cần nhiều đoạn và hệ thống chỉ tìm được một phần. Hai chỉ số này dùng nhóm câu hỏi khác với 27 truy vấn theo từ khóa.
+
 1. So sánh [câu hỏi và đáp án đã gán nhãn](scripts/evaluate_questions.json) với [kết quả theo từng nhóm câu hỏi](docs/BENCHMARK.md). Xem riêng các câu không có đáp án để đánh giá kết quả khớp sai.
 2. Đọc [mã xếp hạng BM25](ai_notebook/pdf/search.py), [chương trình đánh giá](scripts/evaluate.py) và [phép đo tốc độ](scripts/benchmark.py). Sau khi cài đặt, chạy hai lệnh ở mục **Đo lại**.
 3. [Nhật ký thay đổi](CHANGELOG.md) ghi **506 kiểm thử đạt, 1 bỏ qua và độ phủ dòng mã 96,6%**. Hai ca về ChromaDB áp dụng cho hai điều kiện cài đặt loại trừ nhau. Độ phủ dòng cho biết phần mã được chạy khi kiểm thử. Chất lượng tìm kiếm được đo riêng bằng bộ câu hỏi ở trên.
