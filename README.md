@@ -125,16 +125,16 @@ Nếu thay đổi giới hạn tải tệp, cập nhật cả `max_upload_mb` v�
 
 ### Đo lại
 
-Dùng cùng môi trường ở bước cài đặt để chạy phép đo tốc độ, đánh giá chất lượng tìm kiếm và kiểm thử mã.
+Dừng Streamlit bằng Ctrl+C hoặc mở cửa sổ dòng lệnh khác ở thư mục gốc. Trên Linux và macOS, thay `.\.venv\Scripts\python.exe` bằng `.venv/bin/python`.
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe scripts/benchmark.py --pages 200 --repeat 7
 .\.venv\Scripts\python.exe scripts/evaluate.py
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest --cov=ai_notebook --cov-report=term-missing
 ```
 
-Hai lệnh đầu in kết quả ra màn hình. Ghi lại cấu hình máy và phiên bản thư viện nếu muốn so sánh với [báo cáo gốc](docs/BENCHMARK.md). Dùng `.\scripts\check.ps1` để kiểm tra thêm định dạng và quy tắc mã.
+Cài thư viện phát triển trước vì chương trình đánh giá dùng pytest để dựng tài liệu mẫu. Hai lệnh chạy tập lệnh Python in kết quả ra màn hình. Ghi lại cấu hình máy và phiên bản thư viện nếu muốn so sánh với [báo cáo gốc](docs/BENCHMARK.md). Dùng `.\scripts\check.ps1` để kiểm tra thêm định dạng và quy tắc mã.
 
 ## Giới hạn
 
