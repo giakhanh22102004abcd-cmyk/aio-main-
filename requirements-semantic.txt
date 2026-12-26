@@ -1,0 +1,9 @@
+# -*- coding: utf-8 -*-
+# Tuỳ chọn: tìm theo nghĩa (ai_notebook.semantic) — hỏi bằng lời của mình, không cần
+# đúng chữ trong tài liệu. Chạy ngay trên máy, không gọi dịch vụ nào.
+#   pip install -r requirements-semantic.txt
+# Rồi tải mô hình (135 MB, một lần): bấm "Tải và bật" trong ứng dụng, hoặc
+#   python -m ai_notebook.semantic
+onnxruntime>=1.17
+# Bản 1.x đổi cách gọi; ứng dụng dùng API của các bản 0.x.
+tokenizers>=0.15,<1

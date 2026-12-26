@@ -1,0 +1,43 @@
+{
+ "description": "Kết quả của bản trước (commit 8d0940f, 07/12/2026), chấm bằng cùng cách đo. Bản đó chưa biết nói không chắc, nên 'absent' là số câu không trả về đoạn nào. Khoá là 'key' của từng phép đo trong evaluate.py.",
+ "commit": "8d0940f",
+ "sets": {
+  "evaluate_questions.json": {
+   "section_top1": "25/26 = 96,2 %",
+   "typed_first": "21/27 = 77,8 %",
+   "typed_hit": "22/27 = 81,5 %",
+   "typed_recall": "0,660",
+   "typed_mrr": "0,796",
+   "asked_first": "9/20 = 45,0 %",
+   "asked_hit": "12/20 = 60,0 %",
+   "asked_recall": "0,562",
+   "asked_mrr": "0,504",
+   "absent_section": "3/3 = 100,0 %",
+   "absent": "3/7 = 42,9 %"
+  },
+  "evaluate_questions_kiem_tra.json": {
+   "asked_first": "22/45 = 48,9 %",
+   "asked_hit": "24/45 = 53,3 %",
+   "asked_recall": "0,489",
+   "asked_mrr": "0,507",
+   "absent": "8/12 = 66,7 %"
+  }
+ },
+ "xquad": {
+  "typed": [
+   0.9118,
+   0.9706,
+   0.9376
+  ],
+  "plain": [
+   0.9048,
+   0.9637,
+   0.93
+  ],
+  "slip": [
+   0.8789,
+   0.9394,
+   0.906
+  ]
+ }
+}

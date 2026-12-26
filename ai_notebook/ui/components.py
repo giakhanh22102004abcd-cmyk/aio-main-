@@ -13,6 +13,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import streamlit as st
@@ -48,6 +49,8 @@ _ICON_PATHS = {
     "list": '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/>'
     '<path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "meaning": '<path d="M9 18h6"/><path d="M10 21h4"/>'
+    '<path d="M12 3a6 6 0 0 0-3.8 10.6c.6.6.8 1 .8 1.9h6c0-.9.2-1.3.8-1.9A6 6 0 0 0 12 3z"/>',
 }
 
 
@@ -73,6 +76,22 @@ def plain_label(text: str) -> str:
 
 def note_html(text: str) -> str:
     return f'<div class="nb-note" role="status">{escape(text)}</div>'
+
+
+def corrected_html(text: str) -> str:
+    """Nói rõ ứng dụng đã hiểu câu gõ thành gì, để người dùng nhận ra nếu nó đoán sai."""
+    return f'<p class="nb-corrected">Đã tìm: <strong>{escape(text)}</strong></p>'
+
+
+def progress_html(share: float, label: str) -> str:
+    """Thanh tiến độ mảnh kèm một dòng chữ; ``share`` từ 0 tới 1."""
+    percent = round(100 * min(max(share, 0.0), 1.0))
+    return (
+        f'<div class="nb-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" '
+        f'aria-valuenow="{percent}" aria-label="{escape(label)}">'
+        f'<div class="nb-progress-bar" style="width:{percent}%"></div></div>'
+        f'<div class="nb-side-note">{escape(label)}</div>'
+    )
 
 
 def meta_html(chip: str, details: Iterable[str]) -> str:
@@ -173,8 +192,9 @@ def outline_summary(page_count: int, headings: int, figures: int) -> list[str]:
     return summary
 
 
-def section_label_html(text: str) -> str:
-    return f'<div class="nb-section-label">{escape(text)}</div>'
+def section_label_html(text: str, *, tight: bool = False) -> str:
+    """Nhãn của một nhóm trong vùng đọc; ``tight`` khi nó đứng ngay dưới một thẻ kết quả."""
+    return f'<div class="nb-section-label{" nb-label-tight" if tight else ""}">{escape(text)}</div>'
 
 
 def marker_html(name: str) -> str:
@@ -232,11 +252,19 @@ def toc_html(entries: Sequence[TocEntry]) -> str:
     return f'<ol class="nb-toc">{"".join(items)}</ol>'
 
 
-def highlight_html(text: str, spans: Sequence[tuple[int, int]]) -> str:
+def highlight_html(text: str, spans: Sequence[tuple[int, int]], focus: tuple[int, int] | None = None) -> str:
     """``text`` đã thoát ký tự, với các khoảng ``spans`` bọc trong ``<mark>``.
 
     Hai từ khớp đứng liền nhau ("đệ quy") được tô chung một dải thay vì hai mảnh rời.
+    ``focus`` là câu đáng đọc nhất của đoạn: cả câu được tô nhạt.
     """
+    if focus is not None and 0 <= focus[0] < focus[1] <= len(text):
+        start, end = focus
+        before = highlight_html(text[:start], [span for span in spans if span[1] <= start])
+        inside = highlight_html(text[start:end], [(a - start, b - start) for a, b in spans if a >= start and b <= end])
+        after = highlight_html(text[end:], [(a - end, b - end) for a, b in spans if a >= end])
+        return f'{before}<span class="nb-focus">{inside}</span>{after}'
+
     merged: list[list[int]] = []
     for start, end in sorted(spans):
         if not 0 <= start < end <= len(text):
@@ -266,17 +294,39 @@ def group_hits(hits: Sequence[SearchHit]) -> list[tuple[str, list[SearchHit]]]:
 
 def hit_group_html(section: str, hits: Sequence[SearchHit]) -> str:
     """Thẻ kết quả của một mục: tên mục và các trích đoạn kèm số trang."""
-    items = "".join(
-        f'<li><span class="nb-hit-page">Trang {hit.page}</span>{highlight_html(hit.text, hit.spans)}</li>'
-        for hit in hits
-    )
-    title = escape(section) if section else "Phần mở đầu tài liệu"
+    items = "".join(f"<li>{_hit_html(hit)}</li>" for hit in hits)
     return (
         '<div class="nb-hit">'
-        f'<div class="nb-hit-section" role="heading" aria-level="2">{title}</div>'
+        f'<div class="nb-hit-section" role="heading" aria-level="2">{_section_name(section)}</div>'
         f'<ul class="nb-hit-list">{items}</ul>'
         "</div>"
     )
+
+
+def best_hit_html(hit: SearchHit) -> str:
+    """Đoạn khớp nhất với một câu hỏi: chữ lớn, để đọc được ngay mà không phải mở mục."""
+    return (
+        '<div class="nb-hit nb-hit-best">'
+        f'<div class="nb-hit-section" role="heading" aria-level="2">{_section_name(hit.section)}</div>'
+        f'<div class="nb-hit-text">{_hit_html(hit)}</div>'
+        "</div>"
+    )
+
+
+def _hit_html(hit: SearchHit) -> str:
+    """Số trang, tiêu đề phụ (nếu có) và trích đoạn đã tô những chỗ khớp."""
+    where = f"Trang {hit.page}" + (f" · {escape(hit.label)}" if hit.label else "")
+    return f'<span class="nb-hit-page">{where}</span>{highlight_html(hit.text, hit.spans, hit.focus)}'
+
+
+def _section_name(section: str) -> str:
+    return escape(section) if section else "Phần mở đầu tài liệu"
+
+
+def visible_hits(hits: Sequence[SearchHit]) -> list[SearchHit]:
+    """Bỏ dòng chỉ có tiêu đề phụ khi nội dung bên dưới nó cũng đang được hiện (kèm chính tiêu đề đó)."""
+    shown = {(hit.section, hit.label) for hit in hits if hit.label}
+    return [hit for hit in hits if (hit.section, hit.text) not in shown]
 
 
 def page_span_label(first: int, last: int) -> str:
@@ -303,11 +353,21 @@ def render_html(markup: str) -> None:
     st.markdown(markup, unsafe_allow_html=True)
 
 
+@dataclass(frozen=True)
+class Offer:
+    """Một việc người dùng có thể làm để có kết quả tốt hơn, hiện thành nút dưới lời ghi chú."""
+
+    label: str
+    run: Callable[..., None]
+    args: tuple = ()
+
+
 def render_exchange(
     exchange: Exchange,
     settings: Settings,
     *,
     on_suggestion: Callable[[str], None],
+    offer: Offer | None = None,
     show_debug: bool = False,
 ) -> None:
     """Vẽ câu trả lời hiện tại cùng dòng nguồn của nó."""
@@ -329,10 +389,20 @@ def render_exchange(
             render_html(note_html(answer.message))
         render_html(toc_html(answer.toc))
     elif answer.kind is AnswerKind.SEARCH:
-        render_html(meta_html("Tìm theo nội dung", [source_name, f"{len(answer.hits)} đoạn khớp nhất"]))
+        chip = "Tìm theo nghĩa" if answer.by_meaning else "Tìm theo chữ"
+        hits = visible_hits(answer.hits)
+        nearness = "khớp nhất" if answer.sure else "gần nhất"
+        render_html(meta_html(chip, [source_name, f"{len(hits)} đoạn {nearness}"]))
+        if answer.corrected:
+            render_html(corrected_html(answer.corrected))
         if answer.message:
             render_html(note_html(answer.message))
-        _render_hits(answer.hits, on_suggestion)
+        if offer is not None:
+            st.button(offer.label, key="nb_offer", on_click=offer.run, args=offer.args)
+        answered = answer.is_question and answer.sure
+        _render_hits(hits, on_suggestion, best_first=answered)
+        if answered:
+            render_html(citation_html(source_name, pages=f"trang {hits[0].page}", section=hits[0].section))
     else:
         render_html(meta_html("Không tìm thấy", [source_name, f"Câu hỏi: “{answer.query}”"]))
         render_html(note_html(answer.message))
@@ -400,17 +470,27 @@ def _show_image(image_path: str, width_pt: float, settings: Settings) -> bool:
     return True
 
 
-def _render_hits(hits: Sequence[SearchHit], on_open: Callable[[str], None]) -> None:
-    """Mỗi mục có kết quả là một thẻ, kèm nút mở cả mục để đọc trong ngữ cảnh."""
-    for index, (section, group) in enumerate(group_hits(hits)):
+def _render_hits(hits: Sequence[SearchHit], on_open: Callable[[str], None], *, best_first: bool) -> None:
+    """Mỗi mục có kết quả là một thẻ, kèm nút mở cả mục để đọc trong ngữ cảnh.
+
+    ``best_first``: đoạn khớp nhất đứng riêng ở trên cùng, các đoạn còn lại xếp bên dưới.
+    """
+    drawn = 0
+    if best_first:
+        best, *hits = hits
+        render_html(best_hit_html(best))
+        _open_section_button(best.section, drawn, on_open)
+        drawn = 1
+        if hits:
+            render_html(section_label_html("Các đoạn liên quan khác", tight=True))
+    for index, (section, group) in enumerate(group_hits(hits), start=drawn):
         render_html(hit_group_html(section, group))
-        if section:
-            st.button(
-                plain_label(f"Đọc mục {section}"),
-                key=f"nb_hit_{index}",
-                on_click=on_open,
-                args=(section,),
-            )
+        _open_section_button(section, index, on_open)
+
+
+def _open_section_button(section: str, index: int, on_open: Callable[[str], None]) -> None:
+    if section:
+        st.button(plain_label(f"Đọc mục {section}"), key=f"nb_hit_{index}", on_click=on_open, args=(section,))
 
 
 def _render_suggestions(answer: Answer, on_suggestion: Callable[[str], None]) -> None:

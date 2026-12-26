@@ -6,7 +6,8 @@ kiểm tra lại được.
 
 Các đường dẫn được kiểm tra lần cuối ngày 2026-12-04. Giao diện được làm lại
 ngày 2026-12-07 (nền trắng – màu nhấn xanh mực, ô tải tệp tiếng Việt, nút sang
-mục trước/tiếp); các bảng dưới đây đã cập nhật theo bản đó.
+mục trước/tiếp), và thêm thẻ trả lời ngày 2026-12-26; các bảng dưới đây đã cập
+nhật theo bản đó.
 
 1. [Nguyên tắc dùng được (usability)](#1-nguyên-tắc-dùng-được-usability)
 2. [Màn hình trống](#2-màn-hình-trống)
@@ -145,20 +146,22 @@ Tỉ lệ tương phản thực tế của bảng màu (`ui/theme.py`, `PALETTE`
 - Microsoft, *Guidelines for Human-AI Interaction* (18 hướng dẫn) —
   <https://www.microsoft.com/en-us/haxtoolkit/ai-guidelines/>
 
-Ứng dụng không dùng mô hình ngôn ngữ, nhưng vẫn là hệ thống **tự suy đoán**: nó
-đoán đâu là tiêu đề, mục kết thúc ở đâu, đoạn nào khớp câu hỏi. Các hướng dẫn
-trên vì thế vẫn đúng chỗ.
+Ứng dụng không để mô hình ngôn ngữ viết câu trả lời, nhưng vẫn là hệ thống **tự
+suy đoán**: nó đoán đâu là tiêu đề, mục kết thúc ở đâu, người dùng định gõ chữ gì,
+đoạn nào trả lời câu hỏi. Các hướng dẫn trên vì thế vẫn đúng chỗ.
 
 | Hướng dẫn | Áp dụng |
 | --- | --- |
-| HAX 1 — nói rõ hệ thống làm được gì | Màn hình chào nêu đủ bốn kiểu câu hỏi được hỗ trợ (tên mục, "Mục lục", "Hình N", từ khoá); chữ gợi ý trong ô hỏi nhắc hai kiểu chính (tên mục và từ khoá) |
-| HAX 2 — nói rõ hệ thống làm tốt đến đâu | README có mục "Giới hạn hiện tại"; PDF chỉ gồm ảnh quét được báo ngay khi mở |
+| HAX 1 — nói rõ hệ thống làm được gì | Màn hình chào nêu các kiểu câu hỏi được hỗ trợ (tên mục, "Mục lục", "Hình N", từ khoá, hỏi như khi nói chuyện) và dòng "Chưa làm được"; chữ gợi ý trong ô hỏi nhắc hai kiểu chính |
+| HAX 2 — nói rõ hệ thống làm tốt đến đâu | README có mục "Giới hạn"; PDF chỉ gồm ảnh quét được báo ngay khi mở; chưa có mô hình tìm theo nghĩa thì câu trả lời nhắc rằng ứng dụng đang so theo chữ |
 | HAX 9 — sửa sai dễ dàng | Câu hỏi không khớp → các mục gần giống thành nút bấm; mỗi nhóm kết quả tìm kiếm có nút "Đọc mục …" |
-| HAX 10 — thu hẹp phạm vi khi không chắc | Không có mục nào khớp thì **không** đoán bừa một mục: ứng dụng chuyển sang liệt kê các đoạn khớp và nói rõ là đã đổi cách tìm |
-| HAX 11 — cho biết vì sao có kết quả này | Từ khớp được tô sáng trong từng trích đoạn; nhãn "Mục" / "Tìm theo nội dung" cho biết kết quả đến từ đường nào |
+| HAX 10 — thu hẹp phạm vi khi không chắc | Không có mục nào khớp thì **không** đoán bừa một mục: ứng dụng liệt kê các đoạn khớp. Đoạn gần nhất vẫn quá xa câu hỏi thì bỏ thẻ trả lời, và nói "Có thể tài liệu này không nói về…" |
+| HAX 11 — cho biết vì sao có kết quả này | Từ khớp được tô sáng trong từng trích đoạn; dòng "Đã tìm: …" cho thấy câu gõ được hiểu thành gì; nhãn "Mục", "Tìm theo chữ", "Tìm theo nghĩa" cho biết kết quả đến từ đường nào |
 | PAIR — giúp người dùng đặt niềm tin đúng mức | Mọi câu trả lời là nguyên văn và ghi số trang, nên đối chiếu được với bản gốc; ảnh được cắt thẳng từ PDF |
 
-![Kết quả tìm theo nội dung](images/03-tim-theo-noi-dung.jpg)
+![Thẻ trả lời cho một câu hỏi gõ không dấu](images/03-tim-theo-noi-dung.jpg)
+
+![Nói rõ khi không chắc](images/05-noi-ro-khi-khong-chac.jpg)
 
 ## 6. Bố cục của ứng dụng sổ tay tài liệu
 

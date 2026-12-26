@@ -13,9 +13,9 @@ import streamlit as st
 from .. import __version__
 from ..config import Settings
 from ..models import DocumentOutline
-from ..services import NotebookService, NotebookStorage
+from ..services import Meaning, NotebookService, NotebookStorage
 from . import components, uploads
-from .compat import stretch
+from .compat import fragment, stretch
 from .data import load_outline
 from .state import ACTIVE_SOURCE_KEY, DEBUG_TOGGLE_KEY, NOTEBOOK_NAME_KEY, NotebookState
 
@@ -23,6 +23,8 @@ from .state import ACTIVE_SOURCE_KEY, DEBUG_TOGGLE_KEY, NOTEBOOK_NAME_KEY, Noteb
 #: để các phần bên dưới (lịch sử, thiết lập) không bị đẩy ra khỏi màn hình.
 OUTLINE_SCROLL_AFTER = 12
 OUTLINE_HEIGHT = 420
+#: Đang tải mô hình hay đang đọc tài liệu thì phần "Tìm theo nghĩa" tự vẽ lại sau mỗi ngần này giây.
+REFRESH_SECONDS = 1.0
 #: Khoảng trắng rộng (em space) để thụt các mục con; dấu cách thường bị nút bấm cắt bỏ.
 INDENT = " "
 
@@ -38,10 +40,13 @@ def render(
 
         _sources_section(state, storage)
         source = state.active_source
+        outline_readable = False
         if source is not None:
             outline, _error = load_outline(service, source.path)
+            outline_readable = outline is not None and outline.has_text_layer
             if outline is not None:
                 _outline_section(state, outline)
+        _meaning_section(service, source.path if source is not None and outline_readable else None)
         _history_section(state)
         _settings_section(state, storage, settings)
         _footer(settings)
@@ -108,6 +113,57 @@ def _active_heading(state: NotebookState, outline: DocumentOutline) -> int | Non
     if current is None or source is None or current.source.path != source.path or current.answer.section is None:
         return None
     return components.section_position(outline.headings, current.answer.section)
+
+
+# --------------------------------------------------------------------------- #
+# Tìm theo nghĩa
+# --------------------------------------------------------------------------- #
+
+
+def _meaning_section(service: NotebookService, pdf_path: str | None) -> None:
+    """Bật tìm theo nghĩa và theo dõi việc chạy nền của nó.
+
+    Không hiện gì khi máy chủ chưa cài thư viện: người dùng không làm gì được với
+    thông tin đó (cách cài nằm trong README).
+    """
+    status = service.meaning_status(pdf_path)
+    if status.state is Meaning.UNAVAILABLE:
+        return
+    working = status.state in (Meaning.DOWNLOADING, Meaning.READING)
+    fragment(_meaning_panel, every=REFRESH_SECONDS if working else None)(service, pdf_path, status.state)
+
+
+def _meaning_panel(service: NotebookService, pdf_path: str | None, drawn: Meaning) -> None:
+    status = service.meaning_status(pdf_path)
+    if status.state is not drawn:  # xong việc, hoặc sang bước khác: vẽ lại cả trang
+        st.rerun()
+    _title("Tìm theo nghĩa", {Meaning.ON: "Đang bật"}.get(status.state, ""), icon="meaning")
+    if status.state is Meaning.DOWNLOADING:
+        got = round(status.share * status.megabytes)
+        _progress(status.share, f"Đang tải mô hình: {got}/{status.megabytes} MB. Bạn vẫn hỏi được trong lúc chờ.")
+    elif status.state is Meaning.READING:
+        _progress(status.share, "Đang đọc tài liệu để hiểu nghĩa…")
+    elif status.state is Meaning.BROKEN:
+        _note("Máy này không chạy được mô hình, nên ứng dụng chỉ so theo chữ.")
+    elif status.state is Meaning.OFF:
+        if status.error:
+            _note(status.error)
+        _note(
+            "Hỏi bằng lời của bạn, không cần đúng chữ trong tài liệu. Cần tải mô hình "
+            f"{status.megabytes} MB một lần; sau đó mọi thứ chạy ngay trên máy này."
+        )
+        st.button(
+            "Tải tiếp" if status.error else "Tải và bật",
+            key="nb_meaning_on",
+            on_click=service.turn_on_meaning,
+            **stretch(st.button),
+        )
+    else:
+        _note("Hỏi bằng lời của bạn, không cần đúng chữ trong tài liệu.")
+
+
+def _progress(share: float, label: str) -> None:
+    components.render_html(components.progress_html(share, label))
 
 
 # --------------------------------------------------------------------------- #

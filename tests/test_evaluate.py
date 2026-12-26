@@ -72,6 +72,40 @@ def test_recall_and_reciprocal_rank_on_a_worked_example(evaluate):
 
     absent = evaluate.SearchResult(question, ranked=(), relevant=frozenset())
     assert absent.correct
+    wrongly_sure = evaluate.SearchResult(question, ranked=(3,), relevant=frozenset())
+    assert not wrongly_sure.correct
+    flagged = evaluate.SearchResult(question, ranked=(3,), relevant=frozenset(), sure=False)
+    assert flagged.correct  # đưa ra đoạn gần nhất nhưng nói rõ là không chắc
+
+
+def test_both_question_files_load_and_do_not_overlap(evaluate):
+    files = [evaluate.load_questions(file.path).questions for file in evaluate.QUESTION_FILES]
+    asked = [{question.query.casefold() for question in questions} for questions in files]
+    assert len(files) == 2 and not asked[0] & asked[1]
+    assert {question.document for question in files[0]} == {"guide"}  # bộ kiểm tra dùng tài liệu riêng
+
+
+def test_baseline_names_only_known_measures(evaluate):
+    names = {"section_top1", "absent_section", "absent"}
+    names |= {f"{kind}_{measure}" for kind in ("typed", "asked") for measure in ("first", "hit", "recall", "mrr")}
+    for file in evaluate.QUESTION_FILES:
+        baseline = evaluate.load_baseline(file.path.name)
+        assert baseline and set(baseline) <= names
+
+
+def test_asking_for_one_file_in_one_mode(evaluate, capsys):
+    evaluate.main(["--mode", "words", "--questions", str(evaluate.HELD_OUT_FILE), "--details"])
+    printed = capsys.readouterr().out
+    assert "### Bộ kiểm tra: 57 câu" in printed and "Bộ phát triển" not in printed
+    assert "| hd-01 |" in printed and evaluate.MODE_NAMES["words"] in printed
+
+
+def test_required_quality_ends_with_an_error_when_missed(evaluate, capsys):
+    arguments = ["--mode", "words", "--questions", str(evaluate.HELD_OUT_FILE), "--require-hit"]
+    evaluate.main([*arguments, "0.9"])  # đạt: kết thúc bình thường
+    with pytest.raises(SystemExit, match=r"cần ít nhất 100,0 %:\n  Bộ kiểm tra, Chỉ so chữ, câu hỏi: \d\d,\d %"):
+        evaluate.main([*arguments, "1"])
+    assert "### Bộ kiểm tra" in capsys.readouterr().out  # vẫn in kết quả trước khi báo lỗi
 
 
 def test_runs_end_to_end_and_rewrites_only_its_own_part(evaluate, tmp_path, capsys):
@@ -81,13 +115,14 @@ def test_runs_end_to_end_and_rewrites_only_its_own_part(evaluate, tmp_path, caps
         encoding="utf-8",
     )
 
-    evaluate.main(["--output", str(output)])  # nhãn sai (mục/đoạn không có thật) sẽ ném lỗi ở đây
+    evaluate.main(["--mode", "words", "--output", str(output)])  # nhãn sai (mục/đoạn không có thật) sẽ ném lỗi ở đây
 
     text = output.read_text(encoding="utf-8")
     assert text.startswith("# Kết quả đo\n\nBảng tốc độ.\n\n" + evaluate.BLOCK_START)
     assert "số liệu cũ" not in text
     assert text.count(evaluate.BLOCK_START) == text.count(evaluate.BLOCK_END) == 1
-    assert "Mở đúng mục (top-1)" in text
+    assert "### Bộ kiểm tra: 57 câu" in text and "### Bộ phát triển: 83 câu" in text
+    assert "| Theo tên mục: mở đúng mục | 26 |" in text
     assert f"Recall@{evaluate.K}" in text
     assert "MRR" in text
     assert evaluate.BLOCK_START in capsys.readouterr().out

@@ -185,5 +185,5 @@ def toc_doc(toc_pdf: Path):
 
 @pytest.fixture()
 def settings(tmp_path: Path) -> Settings:
-    """Thiết lập với thư mục dữ liệu tạm riêng cho từng kiểm thử."""
-    return Settings(runtime_dir=tmp_path / "runtime")
+    """Thiết lập với thư mục dữ liệu tạm riêng cho từng kiểm thử; không dùng mô hình tìm theo nghĩa."""
+    return Settings(runtime_dir=tmp_path / "runtime", semantic=False)

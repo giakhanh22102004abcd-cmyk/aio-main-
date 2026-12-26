@@ -19,6 +19,9 @@ trạng thái:
 * **các lần sau**: kết quả phân tích, danh sách tiêu đề và chỉ mục tìm kiếm của
   tài liệu đã được nhớ từ câu hỏi trước.
 
+Máy đã có mô hình tìm theo nghĩa thì đo thêm hai việc: đọc cả tài liệu theo nghĩa (một
+lần, ở luồng nền), và một câu hỏi tính cả chữ lẫn nghĩa. Các dòng khác chỉ so theo chữ.
+
 Với ``--output``, phần đo chất lượng mà ``scripts/evaluate.py`` đã ghi vào cùng tệp
 được giữ nguyên.
 """
@@ -26,6 +29,7 @@ Với ``--output``, phần đo chất lượng mà ``scripts/evaluate.py`` đã 
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import random
 import statistics
@@ -40,7 +44,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from ai_notebook.config import Settings  # noqa: E402
+from ai_notebook.config import Settings, get_settings  # noqa: E402
 from ai_notebook.pdf import PdfDocument, SearchIndex, clear_analysis_cache, collect_passages  # noqa: E402
 from ai_notebook.pdf.backend import pymupdf  # noqa: E402
 from ai_notebook.services import NotebookService  # noqa: E402
@@ -54,6 +58,8 @@ VOCABULARY = """
 """.split()  # noqa: SIM905 — chuỗi dễ đọc hơn một danh sách 100 phần tử
 CODE_LINES = ("def step(items, target):", "    low, high = 0, len(items) - 1", "    return low + high")
 QUERY_COUNT = 200
+#: Câu hỏi dùng để đo cách tìm chữ + nghĩa.
+QUESTION = "bộ nhớ đệm hoạt động như thế nào"
 #: Dấu mốc mở đầu phần đo chất lượng do ``scripts/evaluate.py`` ghi vào cùng tệp ``--output``.
 QUALITY_START = "<!-- evaluate:start -->"
 
@@ -116,7 +122,7 @@ def measure(
 
 def benchmark_document(label: str, pdf: Path, repeat: int, work_dir: Path) -> list[Row]:
     """Các dòng kết quả ``(tài liệu, thao tác, thời gian, ghi chú)`` cho một tài liệu."""
-    service = NotebookService(Settings(runtime_dir=work_dir / "runtime"))
+    service = NotebookService(Settings(runtime_dir=work_dir / "runtime", semantic=False))
     outline = service.outline(pdf)
     pages = outline.page_count
     section = outline.headings[len(outline.headings) // 2].title
@@ -160,7 +166,32 @@ def benchmark_document(label: str, pdf: Path, repeat: int, work_dir: Path) -> li
         timing = measure(run_queries, repeat)
         note = f"trung bình của {QUERY_COUNT} truy vấn hai từ"
         rows.append((label, "Một truy vấn BM25", _scaled(timing, QUERY_COUNT), note))
-    return rows
+    return rows + benchmark_meaning(label, pdf, repeat, work_dir)
+
+
+def benchmark_meaning(label: str, pdf: Path, repeat: int, work_dir: Path) -> list[Row]:
+    """Hai dòng của tìm theo nghĩa; rỗng nếu máy chưa có mô hình."""
+    service = NotebookService(
+        Settings(runtime_dir=work_dir / "runtime", model_dir=get_settings().model_dir, semantic_wait_seconds=600)
+    )
+    if service.engine is None or not service.engine.ready:
+        return []
+    from ai_notebook.semantic.vectors import VectorIndex
+
+    encoder = service.engine.encoder()
+    with PdfDocument(pdf) as doc:
+        passages = collect_passages(doc)
+    encoder.encode_passages([passages[0].text])  # nạp xong mô hình rồi mới tính giờ
+    reading = measure(lambda: VectorIndex(passages, encoder), repeat)
+
+    def ask() -> None:
+        assert service.answer(pdf, QUESTION, work_dir / "images").by_meaning
+
+    ask()
+    return [
+        (label, "Đọc tài liệu theo nghĩa", reading, "một lần cho mỗi tài liệu, ở luồng nền"),
+        (label, "Một câu hỏi, chữ + nghĩa — các lần sau", measure(ask, repeat), "dùng chỉ mục và vectơ đã nhớ"),
+    ]
 
 
 def _scaled(timing: Timing, divisor: int) -> Timing:
@@ -197,6 +228,16 @@ def system_name() -> str:
     return f"{system} {release}"
 
 
+def processor_name() -> str:
+    """Tên bộ xử lý kèm số nhân; Linux không báo tên qua ``platform`` nên đọc từ ``/proc/cpuinfo``."""
+    name = platform.processor()
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        lines = cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines()
+        name = next((line.partition(":")[2].strip() for line in lines if line.startswith("model name")), name)
+    return f"{name or 'CPU không rõ'}, {os.cpu_count()} nhân"
+
+
 def package_version(name: str) -> str:
     """Phiên bản của một thư viện đã cài, không cần nạp thư viện đó."""
     try:
@@ -208,7 +249,6 @@ def package_version(name: str) -> str:
 def render(rows: list[Row], pages: int, repeat: int) -> str:
     """Bảng Markdown kèm thông tin máy đo."""
     machine = f"{system_name()}, {platform.machine()}"
-    processor = platform.processor() or "CPU không rõ"
     versions = (
         f"Python {platform.python_version()} · PyMuPDF {pymupdf.__version__} · Streamlit {package_version('streamlit')}"
     )
@@ -219,7 +259,7 @@ def render(rows: list[Row], pages: int, repeat: int) -> str:
         "",
         f"Sinh bởi `python scripts/benchmark.py --pages {pages} --repeat {repeat}` ngày {date.today().isoformat()}.",
         "",
-        f"- Máy đo: {machine}, {processor}",
+        f"- Máy đo: {machine}, {processor_name()}",
         f"- {versions}",
         f"- Mỗi thao tác chạy {repeat} lần; thời gian tính bằng mili giây (ms).",
         "- “Lần đầu”: bộ nhớ đệm trống. “Các lần sau”: tài liệu đã được phân tích ở câu hỏi trước.",

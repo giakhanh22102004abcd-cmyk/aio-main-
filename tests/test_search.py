@@ -14,15 +14,18 @@ from ai_notebook.pdf.search import (
     ELLIPSIS,
     K1,
     B,
+    Marker,
     Passage,
     QueryTerm,
     asks_question,
+    excerpt_around,
     make_excerpt,
     parse_query,
     titles_containing,
     tokenize,
     words,
 )
+from ai_notebook.pdf.words import split_sentences
 
 
 def _index(*texts: str) -> SearchIndex:
@@ -77,6 +80,30 @@ class TestTokenize:
         assert tokenize("検索 search поиск") == ["search"]
 
 
+class TestSentences:
+    def test_splits_at_sentence_ends_and_semicolons(self):
+        text = (
+            "Ngày phép chưa dùng được chuyển sang năm sau. Sau thời hạn đó thì được trả bằng tiền; không cộng dồn thêm."
+        )
+        assert split_sentences(text) == [
+            "Ngày phép chưa dùng được chuyển sang năm sau.",
+            "Sau thời hạn đó thì được trả bằng tiền;",
+            "không cộng dồn thêm.",
+        ]
+
+    def test_scraps_join_their_neighbour(self):
+        assert split_sentences("Hà Nội và TP. Hồ Chí Minh là hai thành phố lớn.") == [
+            "Hà Nội và TP. Hồ Chí Minh là hai thành phố lớn."
+        ]
+
+    def test_code_is_one_piece(self):
+        code = "x = 1; y = 2\nreturn x. y"
+        assert split_sentences(code) == [code]
+
+    def test_numbers_are_not_sentence_ends(self):
+        assert split_sentences("Tối đa 900.000 đồng/đêm tại Hà Nội.") == ["Tối đa 900.000 đồng/đêm tại Hà Nội."]
+
+
 class TestParseQuery:
     def test_terms_are_distinct_and_keep_their_order(self):
         assert [term.key for term in parse_query("tìm kiếm, TÌM kiếm nhị phân")] == ["tim", "kiem", "nhi", "phan"]
@@ -125,6 +152,7 @@ class TestQuestionWords:
         assert asks_question("được nghỉ phép bao nhiêu ngày")
         assert not asks_question("nghỉ phép năm")
         assert not asks_question("là gì")  # không còn từ nội dung nào
+        assert asks_question("tắt cửa sổ rồi mà phần mềm cũ còn chạy")  # dài như một câu nói
 
     def test_conversational_question_finds_the_passage(self):
         index = _index("Nhân viên được 12 ngày phép năm.", "Giờ làm việc từ 8:30 đến 17:30.")
@@ -201,7 +229,8 @@ class TestBm25:
     def test_weak_results_are_dropped(self):
         strong = "zebra"
         weak = "zebra " + "filler " * 80
-        hits = _index(strong, weak, "nothing", "to", "see", "here").search("zebra")
+        others = ["nothing", "to", "see", "here", "just", "some", "other", "short", "words"]
+        hits = _index(strong, weak, *others).search("zebra")
         assert _texts(hits) == [strong]
 
     def test_limit(self):
@@ -249,6 +278,115 @@ class TestAccents:
         assert _texts(_index("Do phuc tap cua thuat toan", "Noi dung khac").search("độ phức tạp")) == [
             "Do phuc tap cua thuat toan"
         ]
+
+
+class TestContext:
+    """Tên mục và tiêu đề phụ nói thay những gì đoạn văn không nhắc lại."""
+
+    WINDOWS = "5. Chạy trên Windows"
+
+    def _index(self) -> SearchIndex:
+        return SearchIndex(
+            [
+                Passage("Phím tắt", 3, self.WINDOWS, is_label=True),
+                Passage("Ví dụ:", 3, self.WINDOWS, "Phím tắt"),
+                Passage("Ctrl + K tìm kiếm.", 3, self.WINDOWS, "Phím tắt"),
+                Passage("Alt + N thêm người mới vào danh sách đang mở.", 3, self.WINDOWS, "Phím tắt"),
+                Passage("Tải tệp nén về rồi giải nén.", 4, "6. Chạy trên MacBook"),
+            ]
+        )
+
+    @pytest.mark.parametrize(
+        ("section", "label", "context"),
+        [
+            ("5. Chạy trên Windows", "Phím tắt", "Chạy trên Windows. Phím tắt"),
+            ("III.2 Chunking", "", "Chunking"),
+            ("IV. Kết luận", "", "Kết luận"),
+            ("DIY tại nhà", "", "DIY tại nhà"),  # không phải số La Mã
+            ("", "", ""),
+        ],
+    )
+    def test_context_drops_the_section_number(self, section, label, context):
+        assert Passage("…", 1, section, label).context == context
+
+    def test_words_of_the_section_count(self):
+        hits = self._index().search("macbook giải nén")
+        assert hits[0].section == "6. Chạy trên MacBook"
+
+    def test_borrowed_words_weigh_the_same_for_short_and_long_passages(self):
+        index = self._index()
+        terms = parse_query("windows")
+        assert index.score(terms, 2) == index.score(terms, 3) > 0
+        assert index.score(terms, 4) == 0
+
+    def test_a_label_gives_way_to_the_text_below_it(self):
+        hits = self._index().search("phím tắt")
+        assert _texts(hits)[:2] == ["Ctrl + K tìm kiếm.", "Phím tắt"]
+        assert hits[0].label == "Phím tắt"
+
+    def test_a_lead_in_is_never_a_result(self):
+        assert "Ví dụ:" not in _texts(self._index().search("ví dụ phím tắt"))
+
+    def test_labels_are_read_from_the_document(self, sample_doc):
+        by_text = {passage.text: passage for passage in collect_passages(sample_doc)}
+        label = by_text["Bài 2: Lần xuất hiện cuối cùng"]
+        assert label.is_label and label.label == ""
+        below = next(passage for text, passage in by_text.items() if text.startswith("Mảng có thể chứa"))
+        assert below.label == label.text and not below.is_label
+        assert not by_text["Ví dụ:"].is_label
+
+
+class TestFind:
+    """Từ khoá thì lọc chặt; câu hỏi thì luôn đưa ra đoạn gần nhất, kèm mức độ chắc."""
+
+    TEXTS = ("Nhân viên được 12 ngày phép năm.", "Giờ làm việc từ 8:30 đến 17:30.", "Mật khẩu dài ít nhất 12 ký tự.")
+
+    def test_keywords_without_a_match_find_nothing(self):
+        findings = _index(*self.TEXTS).find("quy trình tuyển dụng", strict=True)
+        assert findings.hits == () and not findings.sure
+
+    def test_a_question_far_from_the_text_is_answered_but_not_trusted(self):
+        findings = _index(*self.TEXTS).find("công ty có trả tiền gửi xe hằng ngày không", strict=False)
+        assert findings.hits and not findings.sure
+
+    def test_a_question_close_to_the_text_is_sure(self):
+        findings = _index(*self.TEXTS).find("mat khau dai bao nhieu ky tu", strict=False)
+        assert findings.sure and findings.query == "mật khẩu dài bao nhiêu ký tự"
+        assert findings.hits[0].text == self.TEXTS[2]
+
+    def test_coverage_counts_rare_words_more(self):
+        index = _index("báo cáo tuần", "báo cáo tháng", "báo cáo năm", "sổ tay nhân viên")
+        assert index.coverage(parse_query("báo cáo tuần"), 0) == pytest.approx(1.0)
+        assert index.coverage(parse_query("báo cáo quý"), 0) < 0.6
+        assert index.coverage([], 0) == 0.0
+
+    def test_words_scattered_over_a_long_passage_are_not_an_answer(self):
+        long = (
+            "Nhân viên gửi đơn trên ứng dụng nội bộ. Kế toán chi trả công tác phí theo kỳ lương gần nhất. "
+            "Xe máy để ở tầng hầm trong giờ hành chính."
+        )
+        index = _index(long, "Mật khẩu dài ít nhất 12 ký tự.", "Khoá màn hình khi rời chỗ ngồi.")
+        together, scattered = parse_query("kế toán chi trả công tác phí"), parse_query("nhân viên kế toán để xe máy")
+        assert index.closeness(together, 0) == pytest.approx(1.0) == index.coverage(scattered, 0)
+        assert index.closeness(scattered, 0) < 0.6
+        assert index.closeness(parse_query("khoá màn hình"), 2) == 1.0  # đoạn một câu: như nhau
+
+    def test_a_compound_word_is_marked_only_as_a_whole(self):
+        index = _index("Phụ cấp cho mỗi ngày công tác.", "Đi công tác bằng phương tiện công cộng.")
+        best = index.find("đi công tác", strict=False).hits[0]
+        assert best.text == "Đi công tác bằng phương tiện công cộng."
+        assert _marked(best) == ["Đi", "công", "tác"]  # không tô chữ "công" trong "công cộng"
+
+    def test_linking_words_do_not_make_compounds(self):
+        index = SearchIndex([Passage("Mảng phải được sắp xếp.", 1), Passage("Cho một mảng đã sắp xếp.", 1)])
+        hits = {hit.text: _marked(hit) for hit in index.find("mảng đã sắp xếp", strict=False).hits}
+        assert hits["Mảng phải được sắp xếp."] == ["Mảng", "sắp", "xếp"]
+
+    def test_only_the_typed_form_is_marked(self):
+        index = _index("Gửi đơn trên ứng dụng nội bộ.", "Ngày phép chưa dùng được chuyển sang năm sau.")
+        hits = {hit.text: hit for hit in index.find("phép chưa dùng trên ứng", strict=False).hits}
+        assert "dụng" not in _marked(hits["Gửi đơn trên ứng dụng nội bộ."])
+        assert "dùng" in _marked(hits["Ngày phép chưa dùng được chuyển sang năm sau."])
 
 
 # --------------------------------------------------------------------------- #
@@ -306,6 +444,46 @@ class TestExcerpt:
 # --------------------------------------------------------------------------- #
 # Trên tài liệu thật
 # --------------------------------------------------------------------------- #
+
+
+class TestMarker:
+    WORK_TRIP = Marker(forms={"cong": "công"}, compounds=frozenset({("cong", "tac")}))
+
+    def test_other_words_are_still_marked(self):
+        text, spans = make_excerpt("Đi xe công cộng.", ["di", "cong", "tac"], marker=self.WORK_TRIP)
+        assert [text[start:end] for start, end in spans] == ["Đi"]
+
+    def test_half_a_compound_is_better_than_nothing(self):
+        text, spans = make_excerpt("Phương tiện công cộng.", ["cong", "tac"], marker=self.WORK_TRIP)
+        assert [text[start:end] for start, end in spans] == ["công"]
+
+
+class TestExcerptAround:
+    """Trích đoạn giữ trọn câu đáng đọc nhất và cho biết nó nằm ở đâu."""
+
+    FIRST = "Công ty cấp máy tính xách tay và phụ kiện cần cho công việc."
+    LAST = "Khi nghỉ việc, nhân viên hoàn trả thiết bị trước ngày làm việc cuối cùng."
+
+    def test_short_passage_is_whole(self):
+        text, spans, focus = excerpt_around(f"• {self.FIRST}  {self.LAST}", ["thiet"], self.LAST)
+        assert text == f"{self.FIRST} {self.LAST}"
+        assert text[slice(*focus)] == self.LAST
+        assert [text[start:end] for start, end in spans] == ["thiết"]
+
+    def test_long_passage_starts_at_the_sentence_when_it_would_not_fit(self):
+        filler = "Phần này nói về việc khác và khá dài dòng. " * 8
+        text, _spans, focus = excerpt_around(f"{filler}{self.LAST} {filler}", [], self.LAST, max_chars=200)
+        assert text.startswith(f"{ELLIPSIS} {self.LAST}") and text.endswith(ELLIPSIS)
+        assert text[slice(*focus)] == self.LAST
+
+    def test_long_passage_keeps_its_beginning_when_the_sentence_fits(self):
+        filler = "Phần này nói về việc khác và khá dài dòng. " * 8
+        text, _spans, focus = excerpt_around(f"{self.FIRST} {self.LAST} {filler}", [], self.LAST, max_chars=200)
+        assert text.startswith(self.FIRST) and text[slice(*focus)] == self.LAST
+
+    def test_without_a_sentence_it_is_an_ordinary_excerpt(self):
+        assert excerpt_around(self.FIRST, ["may"]) == (*make_excerpt(self.FIRST, ["may"]), None)
+        assert excerpt_around(self.FIRST, [], "câu này không có trong đoạn")[2] is None
 
 
 class TestTitlesContaining:
@@ -378,8 +556,8 @@ class TestDocument:
     def test_finds_symbols_and_code(self, sample_doc):
         big_o = search_document(sample_doc, "O(log n)")
         assert big_o and all(hit.section == "3. Độ phức tạp" for hit in big_o)
-        code_hit = search_document(sample_doc, "mid = (left + right)")[0]
-        assert code_hit.section == "5. Cài đặt Python (vòng lặp)"
+        code = search_document(sample_doc, "mid = (left + right)")
+        assert {hit.section for hit in code[:2]} == {"4. Giả mã", "5. Cài đặt Python (vòng lặp)"}
 
     def test_unrelated_words_find_nothing(self, sample_doc):
         assert search_document(sample_doc, "Cài đặt Java nâng cao") == []

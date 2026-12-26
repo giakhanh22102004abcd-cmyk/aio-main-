@@ -7,7 +7,7 @@ người mới đọc xong biết phải sửa ở đâu.
 2. [Các tầng](#2-các-tầng)
 3. [Đường đi của một câu hỏi](#3-đường-đi-của-một-câu-hỏi)
 4. [Đọc PDF](#4-đọc-pdf)
-5. [Tìm theo nội dung (BM25)](#5-tìm-theo-nội-dung-bm25)
+5. [Tìm theo nội dung](#5-tìm-theo-nội-dung)
 6. [Bộ nhớ đệm](#6-bộ-nhớ-đệm)
 7. [Lưu trữ theo phiên](#7-lưu-trữ-theo-phiên)
 8. [Giao diện](#8-giao-diện)
@@ -17,40 +17,48 @@ người mới đọc xong biết phải sửa ở đâu.
 
 ## 1. Tổng quan
 
-Ứng dụng nhận một tệp PDF và một câu hỏi ngắn, rồi trả về **nguyên văn** phần
-tài liệu tương ứng. Không có mô hình ngôn ngữ nào tham gia: mọi câu trả lời đều
-truy được về đúng trang của bản gốc.
+Ứng dụng nhận một tệp PDF và một câu hỏi, rồi trả về **nguyên văn** phần tài liệu
+tương ứng. Có một mô hình nhỏ giúp so nghĩa giữa câu hỏi và các đoạn (tuỳ chọn),
+nhưng không có mô hình nào *viết* câu trả lời: mọi thứ hiện ra đều truy được về
+đúng trang của bản gốc.
 
 ```text
             ┌────────────────────────────── ai_notebook ──────────────────────────────┐
  Trình      │  ui  (Streamlit)        services             pdf  (PyMuPDF)             │
  duyệt ───► │  page · sidebar ──►  NotebookService ──►  document · sections           │
-            │  reader · components    NotebookStorage      interleave · figures       │
-            │        ▲                      │              toc · search               │
-            │        └───── Answer ◄────────┘                                         │
+            │  reader · components    NotebookStorage      interleave · figures · toc │
+            │        ▲                   │     │           words · spelling · search   │
+            │        └───── Answer ◄─────┘     │                    ▲                 │
+            │                                  └──►  semantic  (ONNX Runtime) ────────┤
+            │                                        model · encoder · vectors ·      │
+            │                                        hybrid · engine                  │
             │                       models · config (dùng chung)                      │
             └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 2. Các tầng
 
-Phụ thuộc chỉ đi một chiều: `config → models → pdf → services → ui`. Tầng dưới
-không biết tầng trên tồn tại.
+Phụ thuộc chỉ đi một chiều: `config → models → pdf → semantic → services → ui`.
+Tầng dưới không biết tầng trên tồn tại.
 
 | Tầng | Thư mục | Trách nhiệm | Được phép dùng |
 | --- | --- | --- | --- |
 | Cấu hình | `config.py` | Hằng số, biến môi trường `AI_NOTEBOOK_*` | thư viện chuẩn |
 | Mô hình | `models.py` | Kiểu dữ liệu bất biến trao đổi giữa các tầng (`Heading`, `SectionContent`, `SearchHit`, `Answer` …) | thư viện chuẩn |
-| PDF | `pdf/` | Đọc trang, tìm mục, dựng nội dung, tìm hình, tìm theo nội dung | PyMuPDF (chỉ qua `pdf/backend.py`) |
-| Dịch vụ | `services/` | Phân loại câu hỏi và trả về `Answer`; cất tệp theo phiên | tầng `pdf` |
+| PDF | `pdf/` | Đọc trang, tìm mục, dựng nội dung, tìm hình, trả dấu câu hỏi, tìm theo chữ | PyMuPDF (chỉ qua `pdf/backend.py`) |
+| Nghĩa | `semantic/` | Tải mô hình, đổi câu thành vectơ, trộn điểm chữ với điểm nghĩa | tầng `pdf`, NumPy, ONNX Runtime và tokenizers (tuỳ chọn) |
+| Dịch vụ | `services/` | Phân loại câu hỏi và trả về `Answer`; cất tệp theo phiên | tầng `pdf`, `semantic` |
 | Giao diện | `ui/` | Vẽ trang, giữ trạng thái phiên | Streamlit, tầng `services` |
 
-Hai ranh giới được giữ nghiêm:
+Ba ranh giới được giữ nghiêm:
 
 - **Chỉ `ui/` nhập `streamlit`.** Phần lõi vì thế chạy được trong kiểm thử, trong
   script (`scripts/benchmark.py`) hay sau một API khác mà không cần Streamlit.
 - **Chỉ `pdf/backend.py` nhập PyMuPDF.** Thư viện này đổi tên mô-đun từ `fitz`
   sang `pymupdf`; gom về một chỗ thì phần còn lại không phải bận tâm.
+- **Thiếu tầng nghĩa thì ứng dụng vẫn chạy.** ONNX Runtime và tokenizers chỉ được
+  nạp khi thật sự tạo bộ mã hoá. Chưa cài, chưa tải mô hình, hay máy không chạy
+  được mô hình đều dẫn về cùng một đường: so theo chữ.
 
 `app.py` chỉ có vài dòng: gọi `ai_notebook.ui.page.run()`.
 
@@ -67,7 +75,9 @@ services/query.py   NotebookService.answer(pdf, câu hỏi, thư mục ảnh)
         ├─ SECTION ─► pdf/sections.py    detect_headings → find_section → SectionRange
         │             pdf/interleave.py  build_section_content → văn bản + ảnh đan xen
         │             (không có mục nào khớp → chuyển sang tìm theo nội dung)
-        ├─ SEARCH ──► pdf/search.py      search_document → các SearchHit đã xếp hạng
+        ├─ SEARCH ──► pdf/spelling.py    trả dấu, sửa chữ gõ sai
+        │             pdf/search.py      điểm BM25 của mọi đoạn
+        │             semantic/hybrid.py trộn với điểm nghĩa, xếp hạng, đo độ chắc
         ├─ FIGURE ──► pdf/figures.py     find_figure → ảnh + chú thích
         └─ TOC ─────► pdf/toc.py         extract_toc, hoặc dàn ý dựng từ tiêu đề
         │
@@ -83,7 +93,12 @@ thành một `Answer` mang thông báo đọc được.
 Câu hỏi được phân loại theo thứ tự: tiền tố `tìm:`/`search:` → *mục lục* →
 *hình N* → còn lại coi là tên mục. Mục được tìm trước hết theo mã (`III.2`);
 không có mã thì so gần đúng theo tên đã bỏ dấu, nên gõ lệch nhẹ ("Giá mã") vẫn
-ra đúng mục.
+ra đúng mục, và "mục 4" mở được mục đánh số La Mã "IV".
+
+Tên mục và câu hỏi về mục đó cần hai câu trả lời khác nhau: gõ "nghỉ phép năm" thì
+mở cả mục, còn hỏi "nghỉ phép năm được bao nhiêu ngày" thì đưa ra đúng đoạn. Câu có
+từ để hỏi (hoặc dài từ sáu từ) mà nói thêm điều gì ngoài tên mục thì được coi là
+câu hỏi về nội dung.
 
 ## 4. Đọc PDF
 
@@ -132,15 +147,45 @@ ký tự (rawdict)  →  dòng  →  hàng  →  đoạn  →  PageBlock
   hỏng bố cục. Mỗi ảnh mã kèm bản văn bản đã bỏ số dòng, dựng lại thụt lề từ toạ
   độ, để vẫn sao chép được. Khung mã vắt qua hai trang cho một đoạn mã liền.
 
-## 5. Tìm theo nội dung (BM25)
+## 5. Tìm theo nội dung
 
-`pdf/search.py` — tự cài đặt, không thêm thư viện.
+Một câu hỏi đi qua bốn bước: **trả dấu và sửa chữ → so theo chữ → so theo nghĩa →
+trộn điểm và đo độ chắc**. Bước ba bỏ qua được; khi đó còn lại một bộ tìm kiếm chỉ
+dùng thư viện chuẩn của Python.
 
-**Đơn vị tìm kiếm** là *đoạn văn* (một `PageBlock` thân bài), gắn sẵn tên mục
-chứa nó. Tiêu đề và trang mục lục không được lập chỉ mục (tiêu đề đã có đường
-tìm theo tên mục). Các dòng của một khung mã được gộp thành một đoạn.
+**Đơn vị tìm kiếm** là *đoạn văn* (một `PageBlock` thân bài), gắn sẵn tên mục và tiêu
+đề phụ (dòng in đậm không đánh số) đứng trên nó. Tên mục và trang mục lục không phải
+là đoạn: tìm theo tên mục đã có đường riêng. Các dòng của một khung mã được gộp thành
+một đoạn.
 
-**Chấm điểm** bằng Okapi BM25 với `k1 = 1,5`, `b = 0,75`:
+### 5.1 Trả dấu và sửa chữ gõ sai
+
+`pdf/spelling.py`. Người Việt hay gõ câu hỏi không dấu, và bước sau (mô hình đa ngữ)
+gần như không đọc được tiếng Việt không dấu: đoạn đúng đứng đầu tụt từ 94,5 % xuống
+31,1 % (bảng “Bỏ từng phần” trong [BENCHMARK.md](BENCHMARK.md)).
+
+Đây là mô hình kênh nhiễu: chọn dãy từ làm lớn nhất tích của hai xác suất, bằng thuật
+toán Viterbi.
+
+```text
+P(chữ đã gõ | từ đúng)  ·  P(từ đúng | từ đứng trước)
+```
+
+- *Vế phải học từ chính tài liệu đang mở:* đếm từ và cặp từ liền nhau. Vì vậy "ma"
+  trong tài liệu lập trình ra "mã", không cần từ điển chuyên ngành nào.
+- *Từ tài liệu không có* ("thì", "gì", "bác sĩ") lấy từ `common_words.txt`, khoảng 1.000
+  từ và cụm từ thường gặp do dự án tự soạn. Danh sách này nâng tỉ lệ trả đúng dấu trên
+  tài liệu ngắn từ 93,4 % lên 96,7 % số chữ.
+- *Vế trái là vài hằng số:* thiếu dấu dễ xảy ra hơn sai dấu, sai dấu dễ hơn sai chữ cái.
+
+Sửa nhầm một câu gõ đúng thì tệ hơn bỏ qua một lỗi, nên: câu có gõ dấu thì từ đã có
+trong từ vựng không bao giờ bị thay; từ lạ chỉ bị thay khi có từ bên cạnh ủng hộ; câu
+tiếng Anh không bị thêm dấu; một chữ đứng riêng mà tài liệu có nhiều cách đọc ("ma")
+thì để nguyên và tìm cả hai. Câu sau khi sửa luôn được hiện lại cho người dùng.
+
+### 5.2 So theo chữ (BM25)
+
+`pdf/search.py`, tự cài đặt. Điểm Okapi BM25 với `k1 = 1,5`, `b = 0,4`:
 
 ```text
 điểm(q, d) = Σ  idf(t) · tf · (k1 + 1) / (tf + k1 · (1 − b + b · |d| / độ_dài_TB))
@@ -148,39 +193,59 @@ tìm theo tên mục). Các dòng của một khung mã được gộp thành m�
 idf(t)     = ln(1 + (N − n_t + 0,5) / (n_t + 0,5))
 ```
 
-**Riêng cho tiếng Việt:**
+`b` thấp hơn mức quen dùng (0,75) vì phần lớn đoạn ở đây chỉ là một câu hay một gạch
+đầu dòng; đoạn dài hơn là vì nói đủ ý hơn, không phải vì lan man.
 
-- *So khớp không dấu, ưu tiên đúng dấu.* Khoá so khớp là từ đã bỏ dấu, nên
-  "gia ma" tìm ra "giả mã". Nếu người dùng **có** gõ dấu mà đoạn văn chỉ khớp ở
-  dạng không dấu ("mã" gặp "ma"), trọng số của từ đó giảm một nửa.
-- *Chuẩn hoá Unicode NFC trước khi tách token*, để chữ gõ kiểu tổ hợp và kiểu
-  dựng sẵn cho cùng một khoá.
-- *Không dùng danh sách từ dừng.* Tiếng Việt là ngôn ngữ đơn âm tiết: "là",
-  "của" vô nghĩa khi đứng riêng nhưng là một phần của cụm cần tìm. IDF đã tự hạ
-  điểm các từ quá phổ biến.
-- *Chỉ bỏ từ để hỏi.* "được nghỉ phép bao nhiêu ngày" chỉ tìm "nghỉ phép ngày":
-  "bao nhiêu", "thế nào", "gì", "không"… hiếm khi có trong văn bản, nên nếu tính
-  chúng thì quy tắc quá bán (dưới đây) loại mất đoạn cần tìm. Từ đơn chỉ bị bỏ khi
-  gõ đúng dạng có dấu ("là", không phải "lá"); câu gõ không dấu chỉ bỏ cụm như
-  "bao nhieu". Câu chỉ toàn từ để hỏi thì giữ nguyên. Danh sách nằm trong
-  `QUESTION_WORDS` và `QUESTION_PHRASES` của `pdf/search.py`.
+- *So khớp không dấu, ưu tiên đúng dấu.* Khoá so khớp là từ đã bỏ dấu, nên "gia ma"
+  tìm ra "giả mã". Nếu câu hỏi **có** dấu mà đoạn chỉ khớp ở dạng khác dấu ("mã" gặp
+  "ma"), trọng số của từ đó giảm một nửa.
+- *Mượn chữ của tên mục.* Dòng "Khách sạn: tối đa 900.000 đồng/đêm" không nhắc tới công
+  tác; chữ đó nằm ở tên mục. Từ chỉ có ở tên mục hoặc tiêu đề phụ được tính như xuất
+  hiện nửa lần, và không phụ thuộc đoạn dài hay ngắn.
+- *Chỉ bỏ từ để hỏi, không dùng danh sách từ dừng.* "bao nhiêu", "thế nào", "gì" hiếm
+  khi có trong văn bản nên không giúp phân biệt đoạn nào. Từ dừng thông thường thì idf
+  đã tự hạ điểm, mà bỏ theo danh sách lại dễ nhầm ("là" và "lá").
+- *Từ khoá và câu hỏi được lọc khác nhau.* Gõ `tìm: …` thì đoạn phải nhắc tới ít nhất
+  40 % câu gõ, từ hiếm nặng hơn từ thường. Câu hỏi như khi nói chuyện thì mọi đoạn đều
+  được xếp hạng: lọc sẽ mất chính những đoạn dùng từ khác.
 
-**Lọc nhiễu:**
+### 5.3 So theo nghĩa
 
-- *Quy tắc quá bán:* đoạn văn phải chứa hơn một nửa số từ của câu hỏi. Thiếu quy
-  tắc này, "cài đặt" khớp với mọi đoạn có chữ "đặt".
-- *Ngưỡng tương đối:* bỏ kết quả có điểm dưới 35 % điểm cao nhất; giữ tối đa 5.
+`semantic/`, tuỳ chọn. Mô hình multilingual-e5-small (bản ONNX 8 bit) đổi mỗi câu thành
+một vectơ 384 chiều; hai câu gần nghĩa có vectơ gần nhau.
 
-**Hiệu năng:** chỉ mục đảo (từ → các đoạn chứa nó) nên một truy vấn chỉ chấm
-điểm các đoạn có ít nhất một từ của câu hỏi. Chỉ mục dựng một lần cho mỗi tài
-liệu rồi được nhớ (mục 6).
+- `model.py` tải hai tệp đã ghim phiên bản, tải tiếp khi đứt mạng, và chỉ nhận tệp khi
+  mã SHA-256 khớp. Tổng cộng 135 MB, một lần.
+- `vectors.py` mã hoá mỗi đoạn **kèm tên mục và tiêu đề phụ**, rồi mã hoá thêm từng câu
+  của đoạn nhiều câu. Điểm nghĩa của đoạn là trung bình của cả đoạn và câu gần nhất,
+  nên câu trả lời nằm lọt trong đoạn dài không bị các câu xung quanh làm loãng.
+- `engine.py` giữ một mô hình cho cả tiến trình và đọc tài liệu ở luồng nền. Hỏi khi
+  chưa đọc xong thì chờ tối đa 6 giây rồi so theo chữ, và nói rõ điều đó. Vectơ chỉ nằm
+  trong bộ nhớ: từ vectơ có thể đoán lại một phần nội dung, mà ứng dụng đã hứa tự xoá
+  tài liệu.
 
-**Từ chỉ có ở tên mục:** tiêu đề không nằm trong chỉ mục, nên `tìm: giả mã` có thể
-không ra đoạn nào dù tài liệu có mục "4. Giả mã". Khi đó `titles_containing` tìm
-các tiêu đề chứa mọi từ của câu hỏi và giao diện đưa chúng ra thành nút bấm.
+### 5.4 Trộn điểm và đo độ chắc
 
-**Trích đoạn:** `make_excerpt` chọn cửa sổ chứa nhiều từ khớp nhất và trả về vị
-trí của chúng; giao diện bọc các vị trí đó trong `<mark>`.
+`semantic/hybrid.py`. Hai loại điểm khác hẳn thang đo (cosine của E5 dồn trong khoảng
+0,8–0,92, BM25 đi từ 0 tới vài chục), nên mỗi loại được đưa về "hơn trung bình mấy độ
+lệch chuẩn" trên chính tài liệu đó rồi mới cộng: 0,6 nghĩa + 0,4 chữ với câu hỏi, ngược
+lại với từ khoá.
+
+**Độ chắc** trả lời một câu khác với thứ hạng: đoạn đứng đầu có *đủ gần* câu hỏi không.
+Chỉ so chữ thì dựa vào phần câu hỏi được nhắc tới trong câu khớp nhất của đoạn; có mô
+hình thì cộng thêm cosine. Ngưỡng là hồi quy logistic trên nửa chẵn của XQuAD-vi, đo
+bằng cách bỏ đoạn chứa đáp án ra khỏi tài liệu. Không đủ chắc thì các đoạn vẫn hiện ra,
+kèm câu "Có thể tài liệu này không nói về…".
+
+### 5.5 Từ điểm tới màn hình
+
+- Tiêu đề phụ khớp nhất thường không phải thứ cần đọc: hỏi "xin nghỉ phép như thế nào"
+  thì đoạn ngay dưới dòng "Cách xin nghỉ phép" nhận điểm của dòng đó và đứng trước.
+- Bỏ kết quả có điểm dưới 35 % điểm cao nhất; giữ tối đa 5.
+- Từ khớp được tô sáng, trọn từ ghép: hỏi "công tác" thì không tô chữ "công" trong "công
+  cộng". Khi một câu trong đoạn trội hẳn các câu khác, cả câu được tô nền nhạt.
+- Từ khoá chỉ có ở tên mục mà mục đó không có đoạn văn nào (chỉ có hình hay bảng) thì
+  giao diện đưa ra nút mở mục ấy.
 
 ## 6. Bộ nhớ đệm
 
@@ -201,7 +266,10 @@ ra, **không giữ tệp đang mở**: mỗi câu hỏi vẫn mở và đóng t�
 
 `PdfDocument.memo(tên, hàm_dựng)` cho các mô-đun khác gửi nhờ giá trị dẫn xuất
 vào cùng chỗ. Hiện có hai: danh sách tiêu đề (`sections.detect_headings`) và chỉ
-mục BM25 (`search.search_document`).
+mục BM25 (`search.search_index`), trong đó có cả từ vựng dùng để trả dấu.
+
+Vectơ của tìm theo nghĩa có bộ nhớ đệm riêng trong `semantic/engine.py`: khoá là mã
+SHA-256 của nội dung các đoạn, cũng giữ 8 tài liệu gần nhất.
 
 Tầng giao diện có thêm một lớp đệm riêng cho dàn ý (`ui/data.py`,
 `st.cache_data`) để mỗi lượt vẽ lại trang không phải gọi xuống tầng dưới.
@@ -284,16 +352,19 @@ Lý do của các lựa chọn về bố cục, màu và chữ nằm trong
 
 | Lớp kiểm thử | Tệp | Kiểm tra gì |
 | --- | --- | --- |
-| Đơn vị | `test_text`, `test_headings`, `test_classify`, `test_search`, `test_ui_units`, `test_models`, `test_vectorstore` | Xử lý chuỗi, mã mục, BM25, dựng HTML, trạng thái, tương phản màu; dữ liệu gỡ lỗi của câu trả lời chỉ ghi tên tệp ảnh, không ghi đường dẫn; lớp bọc ChromaDB (dùng client giả) |
+| Đơn vị | `test_text`, `test_headings`, `test_classify`, `test_search`, `test_spelling`, `test_semantic`, `test_encoder`, `test_ui_units`, `test_models`, `test_vectorstore` | Xử lý chuỗi, mã mục, BM25, trả dấu, tải và kiểm tra mô hình, trộn điểm, dựng HTML, trạng thái, tương phản màu; dữ liệu gỡ lỗi của câu trả lời chỉ ghi tên tệp ảnh, không ghi đường dẫn; lớp bọc ChromaDB (dùng client giả) |
 | Trên PDF thật | `test_document`, `test_sections`, `test_interleave`, `test_figures_toc`, `test_services`, `test_boilerplate` | Tài liệu mẫu và các PDF dựng ngay lúc chạy; văn bản canh trái không bị cắt đôi ở nhiều bề rộng cột; bộ nhớ đệm; mảnh của dòng liên hệ và chữ không phải Latin chỉ bị loại khi nằm ở dải lề |
 | Cả ứng dụng | `test_app` | Chạy ứng dụng bằng `streamlit.testing.v1.AppTest`: hỏi, tìm, gợi ý, dòng nguồn, tải lại trang theo mã phiên (cả mã lạ hay sai dạng), xoá notebook, sổ tay mẫu |
+| Chất lượng | `test_evaluate`, `scripts/evaluate.py`, `scripts/evaluate_xquad.py` | Hai bộ câu hỏi có nhãn và XQuAD-vi; kết quả ở [BENCHMARK.md](BENCHMARK.md) |
 | Trình duyệt thật | `scripts/ui_check.mjs` | Phần AppTest không thấy vì không vẽ CSS, không chạy JavaScript (xem dưới) |
 
 Các PDF dùng trong kiểm thử được dựng bằng mã (phần lớn trong
-`tests/conftest.py`), nên ngoài hai tài liệu mẫu, kho mã không chứa PDF nào khác.
-Hai tài liệu mẫu cũng được dựng bằng mã (`scripts/make_sample_pdf.py`,
-`scripts/make_handbook_pdf.py`, dùng chung một bộ dựng trang) và ra đúng từng
-byte khi cùng phông và cùng bản PyMuPDF.
+`tests/conftest.py`), nên kho mã chỉ chứa ba PDF, cũng dựng bằng mã và ra đúng từng
+byte khi cùng phông và cùng bản PyMuPDF: hai tài liệu mẫu (`make_sample_pdf.py`,
+`make_handbook_pdf.py`) và hướng dẫn sử dụng TTS Manager (`make_guide_pdf.py`), một
+tài liệu có thật dùng làm bộ kiểm tra. Kiểm thử của tầng nghĩa dùng một bộ mã hoá giả
+(`tests/semantic_fakes.py`) nên không cần tải mô hình; ca duy nhất dùng mô hình thật
+tự bỏ qua khi máy chưa có nó.
 
 **`scripts/ui_check.mjs`** chạy bằng Node 22+, không cần thư viện nào: nó mở
 Chrome headless với `--remote-debugging-port=0`, đọc cổng trong
@@ -301,17 +372,21 @@ Chrome headless với `--remote-debugging-port=0`, đọc cổng trong
 có sẵn của Node. Ở bề ngang máy tính (1280×800) và điện thoại (375×812, bật giả
 lập cảm ứng để `(pointer: coarse)` khớp), script đi qua đúng đường người dùng đi —
 thả một tệp sai loại, mở tài liệu mẫu, đọc một mục, tìm, tải lại trang, hỏi một
-quy định trong sổ tay — và đo 43 điều: chữ tiếng Việt thay ngay trong DOM, thẻ gợi
+quy định trong sổ tay, hỏi một câu không dấu — và đo 56 điều: chữ tiếng Việt thay ngay trong DOM, thẻ gợi
 ý rộng vừa chữ (đệm ≤ 48 px), thẻ kết quả rộng bằng hàng tìm kiếm, nút ≥ 44 px trên
 màn hình cảm ứng, dòng nguồn đúng tệp/trang/mục, không tràn ngang, mã phiên và
 lịch sử còn sau khi tải lại. Chạy thử trên bản mã trước các sửa đổi này (commit
 `b16c337`), script báo sai ở đúng những chỗ đã sửa.
 
+Cùng script đó chụp lại các ảnh trong tài liệu khi giao diện đổi:
+`node scripts/ui_check.mjs http://localhost:8501 --docs docs/images`.
+
 - **ruff** kiểm tra quy tắc (`E, F, I, B, UP, SIM`) và định dạng.
 - **Độ phủ** phải từ 90 % trở lên (`pyproject.toml`).
-- **CI** (`.github/workflows/ci.yml`): năm job chạy song song — lint; kiểm thử
+- **CI** (`.github/workflows/ci.yml`): sáu job chạy song song — lint; kiểm thử
   trên Linux và Windows với Python 3.10 và 3.12; kiểm thử với đúng các phiên bản
-  thấp nhất được hỗ trợ; `ui`: chạy ứng dụng thật rồi `ui_check.mjs` với
+  thấp nhất được hỗ trợ; `meaning`: tải mô hình thật, chấm lại hai bộ câu hỏi và báo
+  đỏ nếu dưới 90 % câu có đoạn đúng trong 5 kết quả đầu; `ui`: chạy ứng dụng thật rồi `ui_check.mjs` với
   Streamlit 1.35.0 và bản mới nhất (lưu ảnh chụp từng bước 7 ngày, để bản
   Streamlit mới đổi cấu trúc trang thì CI báo ngay); build ảnh Docker và chờ ứng
   dụng báo `healthy`.
@@ -342,10 +417,23 @@ thích được, kiểm thử được từng trường hợp, và không cần 
 giá: tài liệu trình bày khác hẳn có thể cần thêm quy tắc (xem "Giới hạn" trong
 README).
 
-**BM25 tự cài đặt thay vì thư viện hay vector.** Khoảng 300 dòng, không thêm phụ
-thuộc, và cho phép xử lý dấu tiếng Việt theo ý mình. Tìm theo từ khoá cũng là
-thứ giải thích được: người dùng thấy đúng những từ đã khớp. Tìm theo ý nghĩa
-bằng vector là bước tiếp theo hợp lý (mục 11), không phải điểm xuất phát.
+**BM25 tự cài đặt, vectơ là phần cộng thêm.** BM25 không thêm phụ thuộc, cho phép xử
+lý dấu tiếng Việt theo ý mình, và giải thích được: người dùng thấy đúng những từ đã
+khớp. Nó cũng đúng ở chỗ vectơ hay sai (mã số, tên riêng, từ khoá ngắn). Vectơ thêm
+phần BM25 không làm được là từ khác mà cùng nghĩa. Trên XQuAD-vi, trộn hai loại tốt
+hơn từng loại đứng riêng ở cả ba cách gõ.
+
+**Mô hình nhỏ chạy trên máy thay vì gọi dịch vụ.** Tài liệu nội bộ của công ty không
+nên rời khỏi máy chỉ để tra một quy định. Bản 8 bit nặng 118 MB (cộng 17 MB bộ tách
+từ), chạy bằng bộ xử lý thường, và không phát sinh chi phí theo số câu hỏi.
+
+**Trả dấu bằng chữ của tài liệu thay vì một mô hình thêm dấu.** Một mô hình riêng sẽ
+nặng thêm hàng trăm MB và vẫn không biết từ chuyên ngành của tài liệu đang mở. Đếm từ
+và cặp từ của tài liệu 200 trang mất khoảng 0,1 giây, một lần.
+
+**Nói rõ khi không chắc thay vì im lặng.** Bản đầu giấu mọi đoạn không đủ từ khớp;
+nhanh gọn, nhưng 21/45 câu của bộ kiểm tra không ra đoạn đúng dù tài liệu có.
+Đưa ra đoạn gần nhất kèm lời nhắc thì người đọc tự quyết được.
 
 **Bộ nhớ đệm theo tệp (đường dẫn, thời điểm sửa, kích thước), không theo
 phiên.** Hai người mở cùng một tài liệu mẫu dùng chung một bản phân tích; khoá
@@ -362,10 +450,15 @@ job riêng cho đúng các bản đó.
   trong `ui/components.render_exchange`.
 - **Thêm kiểu khung/tiêu đề mới:** bổ sung quy tắc trong `pdf/classify.py` hoặc
   `pdf/headings.py`, kèm một PDF dựng trong `tests/conftest.py`.
-- **Tìm theo ý nghĩa (RAG):** `collect_passages` đã cho sẵn các đoạn văn kèm
-  trang và tên mục — đúng đầu vào cần để tạo vector.
-  `ai_notebook.vectorstore.ChromaVectorStore` là lớp bọc ChromaDB chờ sẵn; phần
-  còn thiếu là mô hình tạo vector và, nếu muốn câu trả lời tổng hợp, một mô hình
-  ngôn ngữ. Kết hợp điểm BM25 với điểm vector (tìm kiếm lai) là hướng tự nhiên.
+- **Đổi mô hình tìm theo nghĩa:** viết một lớp có `encode_query` và `encode_passages`
+  (`semantic/encoder.Encoder`), sửa danh sách tệp trong `semantic/model.py`, rồi chọn
+  lại ngưỡng độ chắc bằng `scripts/evaluate_xquad.py --dev`: cosine của mỗi mô hình nằm
+  trong một khoảng khác nhau.
+- **Thêm từ thường gặp cho phần trả dấu:** thêm vào `pdf/common_words.txt`, đo lại bằng
+  `scripts/evaluate_xquad.py --dev`.
+- **Lưu vectơ lâu dài, tìm trên nhiều tài liệu:** `ai_notebook.vectorstore` là lớp bọc
+  ChromaDB chờ sẵn, chưa nối với giao diện.
+- **Câu trả lời tổng hợp (RAG):** `NotebookService` đã đưa ra các đoạn kèm trang, tên mục
+  và độ chắc — đúng đầu vào cần cho một mô hình ngôn ngữ.
 - **Đổi giao diện:** tầng `services` trả về `Answer` thuần dữ liệu, nên có thể
   đặt sau FastAPI hay một giao diện khác mà không sửa tầng `pdf`.

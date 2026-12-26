@@ -3,11 +3,51 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); số phiên
 bản theo [Semantic Versioning](https://semver.org/lang/vi/).
 
-## Chưa phát hành
+## 2.1.0 — 2026-12-27
 
-Làm lại giao diện cho gọn và dễ dùng hơn; cách hỏi và kết quả không đổi. Sau đó:
-dùng được cho tình huống doanh nghiệp (tài liệu mẫu, dòng nguồn, tải lại trang
-không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
+Hỏi được bằng lời của mình: gõ không dấu, sai một chữ, hay dùng từ khác tài liệu vẫn
+ra đúng đoạn. Bản này cũng gồm phần làm lại giao diện và các thay đổi cho tình huống
+doanh nghiệp đã có trên `main` từ ngày 07/12/2026.
+
+### Thêm mới — hỏi bằng lời của mình
+
+- **Trả dấu và sửa chữ gõ sai** (`ai_notebook/pdf/spelling.py`): `mat laptop thi lam gi`
+  được hiểu là “mất laptop thì làm gì”. Đoán theo cặp từ liền nhau trong chính tài
+  liệu, cộng khoảng 1.000 từ và cụm từ thường gặp (`common_words.txt`). Câu gõ có dấu thì
+  từ đã biết không bao giờ bị sửa; câu tiếng Anh không bị thêm dấu. Dòng “Đã tìm: …” cho
+  thấy ứng dụng đã hiểu câu gõ thành gì.
+- **Tìm theo nghĩa** (`ai_notebook/semantic/`, tuỳ chọn): mô hình multilingual-e5-small
+  chạy trên bộ xử lý của máy, trộn với điểm BM25. Tải một lần 135 MB bằng nút “Tải và
+  bật” ở thanh bên hoặc `python -m ai_notebook.semantic`; tệp được ghim phiên bản, kiểm
+  mã SHA-256, đứt mạng thì tải tiếp. Tài liệu được đọc ở luồng nền, vectơ không ghi ra
+  đĩa. Thiếu mô hình hay thư viện thì ứng dụng vẫn chạy và so theo chữ.
+- **Thẻ trả lời:** câu hỏi được trả lời bằng một thẻ đứng trên cùng, kèm trang, mục,
+  tiêu đề phụ, và tô câu đáng đọc nhất khi có một câu trội hẳn. Các đoạn khác xếp dưới.
+- **Nói rõ khi không chắc:** đoạn gần nhất vẫn quá xa câu hỏi thì ứng dụng báo “Có thể
+  tài liệu này không nói về…” thay vì để người đọc tin nhầm.
+- **Hai bộ đo mới:** 57 câu hỏi trên một tài liệu có thật, khoá lại trước khi sửa phần
+  tìm kiếm; và nửa lẻ của XQuAD-vi, 578 câu do người khác viết
+  (`scripts/evaluate_xquad.py`). Kết quả so với bản trước, và phần nào đáng bao nhiêu, ở
+  [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- CI tải mô hình thật, chấm lại hai bộ câu hỏi và báo đỏ nếu tìm kém đi.
+
+### Thay đổi — tìm theo nội dung
+
+- Câu hỏi không còn bị lọc theo quy tắc “chứa quá nửa số từ”: mọi đoạn đều được xếp
+  hạng, kèm độ chắc. Từ khoá (`tìm: …`) vẫn phải nhắc tới ít nhất 40 % câu gõ, từ hiếm
+  nặng hơn.
+- Chữ chỉ có ở tên mục hoặc tiêu đề phụ cũng được tính cho đoạn bên dưới.
+- Tiêu đề phụ nhường chỗ cho nội dung của nó; dòng dẫn như “Ví dụ:” không còn là kết quả.
+- `mục 4` mở được mục “IV”; hỏi “nghỉ phép năm được bao nhiêu ngày” ra câu trả lời thay
+  vì mở cả mục cùng tên.
+- Hỏi “công tác” thì chỉ tô “công tác”, không tô chữ “công” trong “công cộng”.
+
+### Sửa lỗi — Streamlit bản mới
+
+- Streamlit bản mới (đã thử 1.69) đổi cấu trúc trang, làm mất biểu tượng và nền ô hỏi, giãn
+  hàng thẻ gợi ý, đè chữ trong bảng “Các cách hỏi”, mất nền của tài liệu đang chọn. Nay
+  giao diện giống nhau trên 1.35 và 1.69; `scripts/ui_check.mjs` đo thêm 13 điều để bản
+  sau có đổi nữa thì CI báo ngay.
 
 ### Thêm mới — dùng trong doanh nghiệp
 
@@ -89,7 +129,7 @@ không mất notebook) và kiểm tra giao diện trên trình duyệt thật.
 - Nút **"Mục trước" / "Mục tiếp"** cuối mỗi mục để đọc liền một mạch.
 - Ca kiểm thử cho giao diện: bảng màu, hàng nút gợi ý, xác định mục đang đọc,
   tải tệp, nút mục trước/tiếp, dòng nguồn, tải lại trang, sổ tay mẫu. Tổng hiện
-  nay: 507 ca (506 đạt, 1 bỏ qua), độ phủ dòng 96,6 %.
+  nay: 636 ca (635 đạt, 1 bỏ qua), độ phủ dòng 97 %.
 - Ảnh chụp màn hình mới trong README và `docs/DESIGN_REFERENCES.md`.
 
 ## 2.0.0 — 2026-12-04

@@ -1,7 +1,7 @@
 [project]
 name = "khanh-ai-notebook"
-version = "2.0.0"
-description = "Hỏi tài liệu PDF theo tên mục và nhận lại văn bản, hình, khung mã đúng thứ tự như bản gốc."
+version = "2.1.0"
+description = "Hỏi tài liệu PDF bằng tên mục, từ khoá hoặc một câu hỏi, và nhận lại nguyên văn kèm số trang."
 readme = "README.md"
 requires-python = ">=3.10"
 # Cận dưới là các phiên bản thấp nhất mà bộ kiểm thử thực sự chạy qua (xem .github/workflows/ci.yml).
@@ -11,6 +11,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Tìm theo nghĩa (ai_notebook.semantic), như requirements-semantic.txt.
+semantic = ["onnxruntime>=1.17", "tokenizers>=0.15,<1"]
 # Kho vector cho bước tìm kiếm ngữ nghĩa (ai_notebook.vectorstore).
 rag = ["chromadb>=0.5"]
 # Như requirements-dev.txt: ruff ghim bản phụ, tomli thay cho tomllib trên Python 3.10.
@@ -25,6 +27,7 @@ include = ["ai_notebook*"]
 
 [tool.setuptools.package-data]
 "ai_notebook.ui" = ["styles.css", "i18n.js"]
+"ai_notebook.pdf" = ["common_words.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

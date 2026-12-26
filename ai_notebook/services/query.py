@@ -8,15 +8,21 @@ mang thông báo).
 Tìm theo nội dung chạy trong hai trường hợp: người dùng yêu cầu rõ ("tìm: đệ
 quy"), hoặc câu hỏi không khớp với tên mục nào — khi đó thay vì chỉ báo "không
 tìm thấy", ứng dụng đưa ra những đoạn văn có nội dung khớp nhất.
+
+Có mô hình tìm theo nghĩa (tầng ``semantic``) thì hai loại điểm chữ và nghĩa được
+trộn lại; chưa có, hoặc tài liệu còn đang được đọc ở luồng nền, thì chỉ so theo chữ.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from ..config import Settings, get_settings
-from ..models import Answer, AnswerKind, DocumentOutline, TocEntry
+from ..models import Answer, AnswerKind, DocumentOutline, Heading, SectionRange, TocEntry
 from ..pdf import (
     PdfDocument,
     PdfError,
@@ -28,11 +34,15 @@ from ..pdf import (
     find_section,
     list_figure_numbers,
     primary_headings,
-    search_document,
+    search_index,
     suggest_headings,
     titles_containing,
 )
+from ..pdf.headings import split_query
+from ..pdf.search import Findings, parse_query
 from ..pdf.text import normalize
+from ..pdf.words import nfc, tokenize
+from ..semantic import EngineState, SemanticEngine, hybrid, shared_engine
 
 MAX_SUGGESTIONS = 3
 
@@ -40,6 +50,16 @@ _FIGURE_QUERY = re.compile(r"\b(?:hinh|figure|fig)\s*(\d+)\b")
 _TOC_QUERIES = {"toc", "dan y", "outline", "table of contents"}
 #: Tiền tố yêu cầu tìm theo nội dung, viết trước dấu hai chấm: "tìm: đệ quy".
 _SEARCH_PREFIXES = {"tim", "tim kiem", "search", "find"}
+
+#: Đoạn gần nhất vẫn quá xa câu hỏi: nói thẳng thay vì để người dùng tin nhầm.
+UNSURE = "Có thể tài liệu này không nói về “{query}”. Dưới đây là những đoạn gần nhất, hãy đọc kỹ trước khi dùng."
+#: Chưa có mô hình tìm theo nghĩa: nói rõ để người dùng tự kiểm lại câu trả lời.
+WORDS_ONLY = "Ứng dụng đang so theo chữ, chưa hiểu nghĩa câu hỏi: hãy đọc kỹ các đoạn dưới đây trước khi dùng."
+STILL_READING = (
+    "Ứng dụng còn đang đọc tài liệu để hiểu nghĩa, nên lần này mới so theo chữ. "
+    "Hỏi lại sau ít giây để có kết quả tốt hơn."
+)
+NO_SUCH_WORDS = "Không có đoạn nào nói rõ về “{query}”. Dưới đây là những đoạn gần nghĩa nhất."
 
 #: Lời nhắn cho người dùng, không dùng từ kỹ thuật ("lớp văn bản", "OCR").
 NO_TEXT_LAYER = (
@@ -69,11 +89,38 @@ def parse_intent(query: str) -> tuple[AnswerKind, int | None]:
     return AnswerKind.SECTION, None
 
 
-class NotebookService:
-    """Các thao tác đọc trên một tài liệu. Không giữ trạng thái giữa các lần gọi."""
+class Meaning(str, Enum):
+    """Tình trạng của tìm theo nghĩa, để giao diện biết nên hiện gì."""
 
-    def __init__(self, settings: Settings | None = None) -> None:
+    UNAVAILABLE = "unavailable"  # bị tắt, hoặc chưa cài thư viện
+    OFF = "off"  # dùng được, nhưng chưa tải mô hình
+    DOWNLOADING = "downloading"
+    READING = "reading"  # đang đọc tài liệu này
+    ON = "on"
+    BROKEN = "broken"  # có mô hình nhưng máy này không chạy được
+
+
+@dataclass(frozen=True)
+class MeaningStatus:
+    state: Meaning
+    #: Phần đã xong (0–1) khi đang tải mô hình hoặc đang đọc tài liệu.
+    share: float = 0.0
+    #: Dung lượng phải tải, tính bằng MB.
+    megabytes: int = 0
+    #: Lỗi của lần tải gần nhất, viết cho người dùng đọc.
+    error: str = ""
+
+
+class NotebookService:
+    """Các thao tác đọc trên một tài liệu. Không giữ trạng thái giữa các lần gọi.
+
+    ``engine`` là mô hình tìm theo nghĩa dùng chung của tiến trình; ``None`` nếu tính
+    năng bị tắt trong cấu hình.
+    """
+
+    def __init__(self, settings: Settings | None = None, engine: SemanticEngine | None = None) -> None:
         self.settings = settings or get_settings()
+        self.engine = engine or shared_engine(self.settings)
 
     def outline(self, pdf_path: str | Path) -> DocumentOutline:
         """Cấu trúc của tài liệu: số trang, các tiêu đề, các hình. Ném ``PdfError`` nếu tệp hỏng."""
@@ -85,6 +132,49 @@ class NotebookService:
                 has_toc_page=any(doc.is_toc_page(index) for index in range(doc.page_count)),
                 has_text_layer=doc.has_text_layer,
             )
+
+    def prepare(self, pdf_path: str | Path) -> float | None:
+        """Bắt đầu đọc tài liệu theo nghĩa ở luồng nền, để câu hỏi đầu tiên không phải chờ.
+
+        Trả về phần đã đọc xong (0–1), hoặc ``None`` nếu không tìm theo nghĩa được:
+        chưa có mô hình, tệp không đọc được hay tài liệu không có chữ. Gọi lại nhiều
+        lần không tốn gì.
+        """
+        if self.engine is None or not self.engine.ready:
+            return None
+        try:
+            with self._open(pdf_path) as doc:
+                passages = search_index(doc, detect_headings(doc)).passages
+        except PdfError:
+            return None
+        self.engine.prepare(passages)
+        return self.engine.share_done(passages)
+
+    def meaning_status(self, pdf_path: str | Path | None = None) -> MeaningStatus:
+        """Tìm theo nghĩa đang ở bước nào; có ``pdf_path`` thì bắt đầu đọc tài liệu đó luôn."""
+        if self.engine is None:
+            return MeaningStatus(Meaning.UNAVAILABLE)
+        done, total = self.engine.download_progress
+        megabytes = round(total / 1e6)
+        states = {
+            EngineState.NO_PACKAGES: Meaning.UNAVAILABLE,
+            EngineState.NO_MODEL: Meaning.OFF,
+            EngineState.DOWNLOADING: Meaning.DOWNLOADING,
+            EngineState.BROKEN: Meaning.BROKEN,
+        }
+        state = states.get(self.engine.state)
+        if state is not None:
+            share = done / total if state is Meaning.DOWNLOADING and total else 0.0
+            return MeaningStatus(state, share, megabytes, self.engine.download_error)
+        share = self.prepare(pdf_path) if pdf_path is not None else None
+        if share is not None and share < 1:
+            return MeaningStatus(Meaning.READING, share, megabytes)
+        return MeaningStatus(Meaning.ON, 1.0, megabytes)
+
+    def turn_on_meaning(self) -> None:
+        """Tải mô hình ở luồng nền; xong thì tìm theo nghĩa tự bật."""
+        if self.engine is not None:
+            self.engine.start_download()
 
     def answer(
         self,
@@ -151,26 +241,28 @@ class NotebookService:
 
     def _answer_section(self, doc: PdfDocument, query: str, image_dir: Path) -> Answer:
         headings = detect_headings(doc)
+        question = asks_question(search_index(doc, headings).correct(query))
         section = find_section(doc, query, headings)
+        if section is not None and question and not _names_section(query, section):
+            section = None  # "nghỉ phép năm được bao nhiêu ngày": cần câu trả lời, không phải cả mục
         if section is None:
-            hits = search_document(doc, query, headings)
-            if hits:  # không có mục tên như vậy, nhưng nội dung thì có
-                if asks_question(query):
-                    # Ứng dụng chỉ so theo chữ: nói rõ để người dùng tự kiểm lại câu trả lời.
-                    message = (
-                        f"Các đoạn khớp nhất với câu hỏi “{query}”. Ứng dụng so theo chữ, chưa hiểu nghĩa "
-                        "câu hỏi: hãy đọc kỹ trước khi dùng."
-                    )
-                else:
+            findings, by_meaning = self._find(doc, query, headings, strict=not question)
+            if findings.hits:  # không có mục tên như vậy, nhưng nội dung thì có
+                if not findings.sure:
+                    message = UNSURE.format(query=query)
+                elif not question:
                     message = f"Không có mục nào tên “{query}”. Dưới đây là các đoạn có nội dung khớp nhất."
-                return Answer(kind=AnswerKind.SEARCH, query=query, message=message, hits=tuple(hits))
+                elif by_meaning:
+                    message = ""
+                else:
+                    message = STILL_READING if self.engine is not None and self.engine.ready else WORDS_ONLY
+                return _found(query, query, findings, by_meaning, message, is_question=question)
             closest = suggest_headings(headings, query, limit=MAX_SUGGESTIONS)
             if not closest:  # không có gì gần giống: gợi ý các mục đầu tiên
                 closest = primary_headings(headings)[:MAX_SUGGESTIONS]
             return _message(
                 query,
-                # Câu hỏi dài như khi nói chuyện thường rơi vào đây: chỉ cách hỏi lại.
-                f"Không tìm thấy “{query}” trong tài liệu. Hãy gõ ngắn hơn: tên mục hoặc 2–3 từ khoá "
+                f"Không tìm thấy “{query}” trong tài liệu. Hãy hỏi bằng từ khác: tên mục hoặc 2–3 từ khoá "
                 "có trong tài liệu, hoặc bấm một mục dưới đây.",
                 suggestions=tuple(heading.title for heading in closest),
             )
@@ -190,12 +282,13 @@ class NotebookService:
         if not wanted:
             return _message(query, "Hãy gõ vài từ khoá sau “tìm:”, ví dụ: “tìm: độ phức tạp”.")
         headings = detect_headings(doc)
-        hits = search_document(doc, wanted, headings)
-        if hits:
-            return Answer(kind=AnswerKind.SEARCH, query=query, hits=tuple(hits))
+        findings, by_meaning = self._find(doc, wanted, headings, strict=True)
+        if findings.hits:
+            message = "" if findings.sure else NO_SUCH_WORDS.format(query=wanted)
+            return _found(query, wanted, findings, by_meaning, message)
 
-        # Tiêu đề không nằm trong chỉ mục tìm kiếm, nên một từ chỉ xuất hiện ở tên mục
-        # ("giả mã") sẽ không có đoạn nào khớp. Khi đó chỉ đường tới chính mục ấy.
+        # Mục chỉ có hình hay bảng thì không có đoạn văn nào để tìm thấy, dù tên mục đúng
+        # là thứ đang cần. Khi đó chỉ đường tới chính mục ấy.
         titled = titles_containing(headings, wanted, limit=MAX_SUGGESTIONS)
         if titled:
             return _message(
@@ -207,6 +300,51 @@ class NotebookService:
             query,
             f"Không có đoạn nào khớp với “{wanted}”. Hãy thử ít từ hơn hoặc một từ khoá khác.",
         )
+
+    def _find(
+        self,
+        doc: PdfDocument,
+        wanted: str,
+        headings: Sequence[Heading],
+        *,
+        strict: bool,
+    ) -> tuple[Findings, bool]:
+        """Kết quả tìm, và có tính theo nghĩa không (mô hình đã sẵn sàng, tài liệu đã đọc xong)."""
+        index = search_index(doc, headings)
+        if self.engine is not None:
+            vectors = self.engine.vectors(index.passages, self.settings.semantic_wait_seconds)
+            if vectors is not None:
+                return hybrid.find(index, vectors, self.engine.encoder(), wanted, keywords=strict), True
+        return index.find(wanted, strict=strict), False
+
+
+def _names_section(query: str, section: SectionRange) -> bool:
+    """Câu hỏi chỉ nhắc tới tên (hoặc mã) của mục: "điều kiện áp dụng là gì", "mục 4 nói gì"."""
+    if split_query(query)[0]:
+        return True
+    title = set(tokenize(section.title))
+    return all(term.key in title for term in parse_query(query))
+
+
+def _found(
+    query: str,
+    wanted: str,
+    findings: Findings,
+    by_meaning: bool,
+    message: str,
+    *,
+    is_question: bool = False,
+) -> Answer:
+    return Answer(
+        kind=AnswerKind.SEARCH,
+        query=query,
+        message=message,
+        hits=findings.hits,
+        is_question=is_question,
+        sure=findings.sure,
+        by_meaning=by_meaning,
+        corrected=findings.query if findings.query != nfc(wanted) else "",
+    )
 
 
 def _message(query: str, text: str, suggestions: tuple[str, ...] = ()) -> Answer:

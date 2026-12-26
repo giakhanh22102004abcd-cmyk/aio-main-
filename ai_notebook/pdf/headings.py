@@ -25,6 +25,10 @@ _QUERY_PREFIX = r"(?:(?:mục|muc|phần|phan|chương|chuong|section|chapter)\s
 _QUERY_ID_TITLE = re.compile(rf"^\s*{_QUERY_PREFIX}?({SECTION_ID})\.\s+(.+?)\s*$", re.I)
 _QUERY_ID_BARE_TITLE = re.compile(rf"^\s*{_QUERY_PREFIX}?({SECTION_ID})\s+(.+?)\s*$", re.I)
 _QUERY_ID_ONLY = re.compile(rf"^\s*({_QUERY_PREFIX}?)({SECTION_ID})\.?\s*$", re.I)
+# "mục 4 nói gì", "chương III có những gì": hỏi về cả mục, không phải tên mục.
+_QUERY_ID_ASKED = re.compile(
+    rf"^\s*{_QUERY_PREFIX}({SECTION_ID})\s+(?:nói|noi|viết|viet|có|co|gồm|gom|là|la|trình bày|trinh bay)\b.*$", re.I
+)
 
 _ROMAN_FULL = re.compile(ROMAN, re.I)
 _ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
@@ -85,6 +89,8 @@ def split_query(query: str) -> tuple[str, str]:
     ('III.2', 'Chunking')
     >>> split_query("mục 4")
     ('4', '')
+    >>> split_query("mục 4 nói gì")
+    ('4', '')
     >>> split_query("Giả mã")
     ('', 'Giả mã')
     """
@@ -99,6 +105,10 @@ def split_query(query: str) -> tuple[str, str]:
     match = _QUERY_ID_BARE_TITLE.match(text)
     if match and "." in match.group(1):
         return _canonical_id(match.group(1)), match.group(2).strip()
+
+    match = _QUERY_ID_ASKED.match(text)
+    if match:
+        return _canonical_id(match.group(1)), ""
 
     match = _QUERY_ID_ONLY.match(text)
     if match:
