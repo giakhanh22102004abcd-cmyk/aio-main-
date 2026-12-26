@@ -13,7 +13,7 @@ import streamlit as st
 
 from ..config import Settings
 from ..models import DocumentOutline, SectionContent
-from ..services import NotebookService, NotebookStorage
+from ..services import Meaning, NotebookService, NotebookStorage
 from ..services.query import NO_TEXT_LAYER
 from . import components, uploads
 from .compat import stretch
@@ -24,7 +24,10 @@ SUBMIT_LABEL = "Tìm"
 
 STEPS = (
     ("Tải tài liệu lên", "Thả tệp PDF vào ô phía trên. Tệp được thêm ngay, không cần bấm thêm nút nào."),
-    ("Hỏi theo tên mục hoặc từ khoá", "Gõ “3. Nghỉ phép năm”, “Mục lục”, “Hình 2” — hoặc vài từ khoá như “hoàn ứng”."),
+    (
+        "Hỏi theo cách bạn muốn",
+        "Tên mục (“3. Nghỉ phép năm”), vài từ khoá (“hoàn ứng”) hoặc một câu hỏi (“cưới vợ được nghỉ mấy ngày”).",
+    ),
     ("Đọc đúng như bản gốc", "Văn bản, hình và khung mã hiện theo đúng thứ tự trong PDF, kèm tệp và số trang."),
 )
 
@@ -44,20 +47,23 @@ PURPOSE = (
     (
         "Đầu ra",
         "Nguyên văn phần đó trong PDF, đúng thứ tự, kèm nguồn: tệp, trang, mục. "
-        "Không có trong tài liệu thì báo không tìm thấy — không tự viết thêm.",
+        "Ứng dụng không tự viết thêm; đoạn tìm được ở quá xa câu hỏi thì nói rõ là không chắc.",
     ),
     (
         "Dùng vào",
         "Tra cứu quy định nội bộ, hướng dẫn nhân viên mới, đọc nhanh tài liệu kỹ thuật và bài giảng. "
         "Tài liệu được xử lý ngay trên máy chủ chạy ứng dụng, không gửi cho dịch vụ bên ngoài.",
     ),
-    (
-        "Chưa làm được",
-        "Chưa hiểu nghĩa câu hỏi, chỉ so theo chữ: câu hỏi cần có chữ đúng như trong tài liệu "
-        "(“làm việc từ xa”, không phải “làm ở nhà”), và khi tài liệu không có câu trả lời, ứng dụng "
-        "vẫn có thể đưa ra vài đoạn gần giống. Chưa đọc được ảnh chụp hay bản scan. "
-        "Mỗi lần hỏi trên một tài liệu.",
-    ),
+)
+#: Dòng cuối của ``PURPOSE``, tuỳ tìm theo nghĩa đã bật hay chưa.
+LIMITS_WORDS_ONLY = (
+    "Đang chỉ so theo chữ, chưa hiểu nghĩa câu hỏi: câu hỏi nên có chữ như trong tài liệu "
+    "(“làm việc từ xa”, không phải “làm ở nhà”). Khi tài liệu không có câu trả lời, ứng dụng vẫn có thể "
+    "đưa ra vài đoạn gần giống. Chưa đọc được ảnh chụp hay bản scan. Mỗi lần hỏi trên một tài liệu."
+)
+LIMITS_BY_MEANING = (
+    "Ứng dụng đưa ra đoạn cần đọc, không tóm tắt hay suy luận. Tài liệu không có câu trả lời thì không "
+    "phải lúc nào ứng dụng cũng nhận ra. Chưa đọc được ảnh chụp hay bản scan. Mỗi lần hỏi trên một tài liệu."
 )
 
 #: Các cách hỏi, hiện ngay dưới ô tìm khi chưa có câu trả lời. Ví dụ về tên mục và
@@ -67,6 +73,7 @@ TIPS = (
     ("Mục lục", "xem dàn ý của tài liệu"),
     ("Hình 2", "xem hình cùng chú thích"),
     ("vài từ khoá", "tìm các đoạn có những từ đó, có dấu hay không đều được"),
+    ("một câu hỏi", "đưa ra đoạn trả lời gần nhất, kèm trang để đối chiếu"),
     ("tìm: từ khoá", "luôn tìm theo nội dung, kể cả khi trùng tên một mục"),
 )
 
@@ -80,7 +87,7 @@ def render(
     _flashes(state)
     source = state.active_source
     if source is None:
-        _empty_state(state, storage, settings)
+        _empty_state(state, service, storage, settings)
         return
 
     outline, error = load_outline(service, source.path)
@@ -107,6 +114,7 @@ def render(
         current,
         settings,
         on_suggestion=state.ask,
+        offer=_offer(state, service, current),
         show_debug=settings.developer_mode and state.show_debug,
     )
     if current.answer.section is not None:
@@ -123,6 +131,20 @@ def _flashes(state: NotebookState) -> None:
     for flash in state.take_flashes():
         show = {"success": st.success, "error": st.error}.get(flash.level, st.info)
         show(components.plain_label(flash.text))
+
+
+def _offer(state: NotebookState, service: NotebookService, current: Exchange) -> components.Offer | None:
+    """Cách có kết quả tốt hơn cho một câu hỏi vừa được trả lời theo chữ: bật mô hình, hoặc hỏi lại."""
+    answer = current.answer
+    if not answer.is_question or answer.by_meaning:
+        return None
+    status = service.meaning_status(current.source.path)
+    if status.state is Meaning.OFF:
+        label = f"Bật tìm theo nghĩa (tải {status.megabytes} MB, một lần)"
+        return components.Offer(label, service.turn_on_meaning)
+    if status.state is Meaning.ON:
+        return components.Offer("Tìm lại theo nghĩa", state.ask, (current.query,))
+    return None
 
 
 def _header(source: Source, outline: DocumentOutline | None) -> None:
@@ -143,7 +165,7 @@ def _query_form(state: NotebookState) -> str | None:
         field.text_input(
             "Bạn muốn xem gì trong tài liệu?",
             key=QUERY_INPUT_KEY,
-            placeholder="Tên mục, “Mục lục” hoặc vài từ khoá",
+            placeholder="Tên mục, vài từ khoá hoặc một câu hỏi",
         )
         with action:
             submitted = st.form_submit_button(SUBMIT_LABEL, type="primary", **stretch(st.form_submit_button))
@@ -221,7 +243,12 @@ def _pager(state: NotebookState, outline: DocumentOutline, content: SectionConte
         )
 
 
-def _empty_state(state: NotebookState, storage: NotebookStorage, settings: Settings) -> None:
+def _empty_state(
+    state: NotebookState,
+    service: NotebookService,
+    storage: NotebookStorage,
+    settings: Settings,
+) -> None:
     """Màn hình đầu tiên: nói rõ ứng dụng làm gì, và đặt việc đầu tiên (tải tệp) ngay giữa trang."""
     escape = components.escape
     components.render_html(
@@ -255,7 +282,9 @@ def _empty_state(state: NotebookState, storage: NotebookStorage, settings: Setti
                 args=(Source(name=path.name, path=str(path)),),
             )
 
-    components.render_html(components.section_label_html("Dùng để làm gì") + components.facts_html(PURPOSE))
+    limits = LIMITS_BY_MEANING if service.meaning_status().state is Meaning.ON else LIMITS_WORDS_ONLY
+    facts = [*PURPOSE, ("Chưa làm được", limits)]
+    components.render_html(components.section_label_html("Dùng để làm gì") + components.facts_html(facts))
 
     steps = "".join(
         '<li class="nb-step">'

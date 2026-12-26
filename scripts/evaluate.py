@@ -5,13 +5,19 @@ Chạy::
     python scripts/evaluate.py                           # in kết quả ra màn hình
     python scripts/evaluate.py --details                 # kèm kết quả của từng câu hỏi
     python scripts/evaluate.py --output docs/BENCHMARK.md
+    python scripts/evaluate.py --require-hit 0.9         # báo lỗi nếu tìm kém đi (dùng trong CI)
 
-Bộ câu hỏi nằm trong ``scripts/evaluate_questions.json``; mỗi câu ghi sẵn đáp án
-đúng. Câu hỏi đi qua ``NotebookService.answer`` — đúng đường đi của một câu hỏi
-thật — trên ba tài liệu: tài liệu mẫu trong ``samples/`` và hai tài liệu dựng
-bằng mã của bộ kiểm thử (``tests/conftest.py``, cần pytest trong
-``requirements-dev.txt``), cùng sổ tay nhân viên mẫu cho các câu hỏi như khi nói
-chuyện.
+Có hai bộ câu hỏi, mỗi câu ghi sẵn đáp án đúng:
+
+* ``evaluate_questions.json`` — bộ **phát triển**: đã dùng để chọn cách tìm kiếm, nên
+  con số trên bộ này đẹp hơn thực tế;
+* ``evaluate_questions_kiem_tra.json`` — bộ **kiểm tra**: viết và khoá lại trước khi
+  sửa phần tìm kiếm, trên một tài liệu có thật, không dùng để chỉnh gì.
+
+Câu hỏi đi qua ``NotebookService.answer`` — đúng đường đi của một câu hỏi thật —
+theo hai cách tìm: chỉ so chữ, và so cả nghĩa (khi máy đã có mô hình, xem
+``requirements-semantic.txt``). Hai tài liệu của bộ phát triển được dựng bằng mã của
+bộ kiểm thử (``tests/conftest.py``, cần pytest trong ``requirements-dev.txt``).
 
 Hai loại câu hỏi, hai cách chấm:
 
@@ -25,7 +31,8 @@ Hai loại câu hỏi, hai cách chấm:
   một mục thay vì đưa ra đoạn văn, câu đó tính là không có kết quả.
 
 Câu hỏi mà tài liệu không có đáp án được chấm riêng: đúng khi ứng dụng không mở
-mục nào (theo tên mục) hoặc không trả về đoạn nào (theo nội dung).
+mục nào (theo tên mục), hoặc không trả về đoạn nào hay nói rõ là không chắc (theo
+nội dung). Chiều ngược lại cũng được đếm: câu có đáp án mà ứng dụng lại báo không chắc.
 
 Với ``--output``, kết quả được ghi vào giữa hai dấu mốc ``<!-- evaluate:start -->``
 và ``<!-- evaluate:end -->`` của tệp; phần còn lại của tệp (bảng tốc độ của
@@ -49,13 +56,16 @@ from types import ModuleType
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from ai_notebook.config import Settings  # noqa: E402
+from ai_notebook.config import Settings, get_settings  # noqa: E402
 from ai_notebook.models import AnswerKind, SearchHit  # noqa: E402
 from ai_notebook.pdf import PdfDocument, collect_passages, detect_headings, primary_headings  # noqa: E402
 from ai_notebook.pdf.search import ELLIPSIS, MAX_HITS, Passage, make_excerpt  # noqa: E402
 from ai_notebook.services import NotebookService  # noqa: E402
 
 QUESTIONS_FILE = Path(__file__).with_name("evaluate_questions.json")
+HELD_OUT_FILE = Path(__file__).with_name("evaluate_questions_kiem_tra.json")
+#: Kết quả của bản trước, đo bằng chính script này lúc đó, để thấy thay đổi.
+BASELINE_FILE = Path(__file__).with_name("evaluate_baseline.json")
 #: Ranh giới phần kết quả trong tệp Markdown; ``scripts/benchmark.py`` giữ nguyên phần này.
 BLOCK_START = "<!-- evaluate:start -->"
 BLOCK_END = "<!-- evaluate:end -->"
@@ -67,12 +77,18 @@ SEARCH_PREFIX = "tìm: "
 SECTION = "section"
 SEARCH = "search"
 
+#: Hai cách tìm được chấm.
+WORDS = "words"
+MEANING = "meaning"
+MODE_NAMES = {WORDS: "Chỉ so chữ", MEANING: "Chữ + nghĩa"}
+
 #: Tên hiển thị của các tài liệu, theo khoá dùng trong tệp câu hỏi.
 DOCUMENT_NAMES = {
     "sample": "Tài liệu mẫu `samples/binary-search-algorithm.pdf` (tiếng Việt)",
     "synthetic": "`build_synthetic_pdf` trong `tests/conftest.py` (tiếng Anh, mục cấp I/I.1, hình, khung mã, ghi chú)",
     "toc": "`build_toc_pdf` trong `tests/conftest.py` (có trang mục lục)",
     "handbook": "Tài liệu mẫu `samples/so-tay-nhan-vien-mau.pdf` (sổ tay nhân viên của một công ty hư cấu, tiếng Việt)",
+    "guide": "`samples/huong-dan-tts-manager.pdf` (hướng dẫn sử dụng có thật của một phần mềm khác, tiếng Việt)",
 }
 
 
@@ -163,6 +179,7 @@ def build_documents(directory: Path) -> dict[str, Path]:
         "synthetic": builders.build_synthetic_pdf(directory / "synthetic.pdf"),
         "toc": builders.build_toc_pdf(directory / "with-toc.pdf"),
         "handbook": Settings().handbook_pdf,
+        "guide": PROJECT_ROOT / "samples" / "huong-dan-tts-manager.pdf",
     }
 
 
@@ -279,6 +296,8 @@ class SearchResult:
     relevant: frozenset[int]
     #: Tiêu đề của mục ứng dụng đã mở thay vì đưa ra đoạn văn (chỉ với câu hỏi gửi nguyên văn).
     opened: str | None = None
+    #: Ứng dụng có coi đoạn đứng đầu là câu trả lời không (``False``: nói rõ là không chắc).
+    sure: bool = True
 
     def recall(self, k: int = K) -> float:
         """Tỉ lệ đoạn liên quan có trong ``k`` kết quả đầu (0 nếu câu hỏi không có đoạn liên quan)."""
@@ -299,18 +318,36 @@ class SearchResult:
     @property
     def correct(self) -> bool:
         """Mọi đoạn liên quan nằm trong ``K`` kết quả đầu và kết quả đầu tiên là đoạn liên quan."""
-        if not self.relevant:  # tài liệu không có đáp án: đúng khi không trả về đoạn nào
-            return not self.ranked
+        if not self.relevant:  # tài liệu không có đáp án: không trả về đoạn nào, hoặc nói rõ là không chắc
+            return not self.ranked or not self.sure
         return self.recall() == 1.0 and self.first_relevant_rank == 1
 
 
 Result = SectionResult | SearchResult
 
 
-def evaluate(questions: Sequence[Question], documents: Mapping[str, Path], work_dir: Path) -> list[Result]:
-    """Hỏi từng câu qua ``NotebookService.answer`` và chấm theo nhãn."""
-    settings = Settings(runtime_dir=work_dir / "runtime")
+def service_for(mode: str, work_dir: Path) -> NotebookService | None:
+    """Dịch vụ tìm theo một cách; ``None`` nếu máy chưa có mô hình tìm theo nghĩa."""
+    settings = Settings(
+        runtime_dir=work_dir / "runtime",
+        semantic=mode == MEANING,
+        model_dir=get_settings().model_dir,
+        semantic_wait_seconds=600,  # chấm thì phải chờ đọc xong tài liệu
+    )
     service = NotebookService(settings)
+    if mode == MEANING and (service.engine is None or not service.engine.ready):
+        return None
+    return service
+
+
+def evaluate(
+    questions: Sequence[Question],
+    documents: Mapping[str, Path],
+    service: NotebookService,
+    work_dir: Path,
+) -> list[Result]:
+    """Hỏi từng câu qua ``NotebookService.answer`` và chấm theo nhãn."""
+    settings = service.settings
     image_dir = work_dir / "images"
     corpora: dict[str, Corpus] = {}
     results: list[Result] = []
@@ -330,7 +367,7 @@ def evaluate(questions: Sequence[Question], documents: Mapping[str, Path], work_
             query = question.query if question.plain else SEARCH_PREFIX + question.query
             answer = service.answer(pdf, query, image_dir)
             opened = answer.section.title if answer.kind is AnswerKind.SECTION and answer.section else None
-            results.append(SearchResult(question, corpus.locate(answer.hits), relevant, opened))
+            results.append(SearchResult(question, corpus.locate(answer.hits), relevant, opened, answer.sure))
     return results
 
 
@@ -393,99 +430,147 @@ def _explain(result: Result) -> str:
     if result.opened is not None:
         wanted = "không có kết quả" if not result.relevant else f"{len(result.relevant)} đoạn liên quan"
         return f"cần: {wanted}; ứng dụng mở mục “{result.opened}” thay vì đưa ra đoạn văn"
+    unsure = "" if result.sure else ", nói rõ là không chắc"
     if not result.relevant:
-        return "cần: không có kết quả; ứng dụng " + (
-            f"trả về {len(result.ranked)} đoạn" if result.ranked else "không trả về đoạn nào"
+        return "tài liệu không có đáp án; ứng dụng " + (
+            f"trả về {len(result.ranked)} đoạn{unsure}" if result.ranked else "không trả về đoạn nào"
         )
     found = len(result.relevant.intersection(result.ranked[:K]))
     rank = result.first_relevant_rank
     position = f"kết quả liên quan đầu tiên ở hạng {rank}" if rank else "không có kết quả liên quan"
-    return f"{found}/{len(result.relevant)} đoạn liên quan trong {len(result.ranked)} kết quả; {position}"
+    return f"{found}/{len(result.relevant)} đoạn liên quan trong {len(result.ranked)} kết quả; {position}{unsure}"
 
 
-def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequence[str], today: date) -> str:
-    """Phần Markdown ghi vào ``docs/BENCHMARK.md``, kể cả hai dấu mốc."""
+@dataclass(frozen=True)
+class Measure:
+    """Một dòng của bảng kết quả."""
+
+    key: str
+    name: str
+    count: int
+    value: str
+
+
+def measure(results: Sequence[Result]) -> list[Measure]:
+    """Mọi phép đo có thể tính trên ``results``; nhóm câu hỏi nào không có thì bỏ dòng đó."""
     sections, searches = _split(results)
-    named_sections = [result for result in sections if result.question.answerable]
-    named_searches = [result for result in searches if result.question.answerable]
-    typed = [result for result in named_searches if not result.question.plain]
-    asked = [result for result in named_searches if result.question.plain]
-    absent_sections = [result for result in sections if not result.question.answerable]
-    absent_typed = [result for result in searches if not result.question.answerable and not result.question.plain]
-    absent_asked = [result for result in searches if not result.question.answerable and result.question.plain]
-    section_correct = sum(result.correct for result in named_sections)
-    variants = question_set.variants
+    typed = [result for result in searches if not result.question.plain]
+    asked = [result for result in searches if result.question.plain]
+    rows: list[Measure] = []
 
-    lines = [
-        BLOCK_START,
-        "## Chất lượng tìm kiếm",
-        "",
-        f"Sinh bởi `python scripts/evaluate.py --output docs/BENCHMARK.md` ngày {today.isoformat()}, trên "
-        f"{len(results)} câu hỏi có nhãn trong `scripts/evaluate_questions.json`.",
-        "",
-        "| Phép đo | Số câu | Kết quả |",
-        "| --- | ---: | ---: |",
-        f"| Mở đúng mục (top-1), câu hỏi theo tên mục | {len(named_sections)} | "
-        f"{_ratio(section_correct, len(named_sections))} |",
-        f"| Recall@{K}, tìm theo nội dung (gõ “{SEARCH_PREFIX.strip()}”) | {len(typed)} | "
-        f"{_decimal(_mean([result.recall() for result in typed]))} |",
-        f"| MRR, tìm theo nội dung (gõ “{SEARCH_PREFIX.strip()}”) | {len(typed)} | "
-        f"{_decimal(_mean([result.reciprocal_rank for result in typed]))} |",
-    ]
-    if asked:
-        lines += [
-            f"| Recall@{K}, hỏi như khi nói chuyện | {len(asked)} | "
-            f"{_decimal(_mean([result.recall() for result in asked]))} |",
-            f"| MRR, hỏi như khi nói chuyện | {len(asked)} | "
-            f"{_decimal(_mean([result.reciprocal_rank for result in asked]))} |",
-            f"| Hỏi như khi nói chuyện: có kết quả liên quan trong {K} kết quả đầu | {len(asked)} | "
-            f"{_ratio(sum(result.first_relevant_rank is not None for result in asked), len(asked))} |",
+    def add(key: str, name: str, group: Sequence[Result], value: str) -> None:
+        if group:
+            rows.append(Measure(key, name, len(group), value))
+
+    named = [result for result in sections if result.question.answerable]
+    add("section_top1", "Theo tên mục: mở đúng mục", named, _ratio(sum(r.correct for r in named), len(named)))
+    for key, name, group in (("typed", "Từ khoá", typed), ("asked", "Câu hỏi", asked)):
+        found = [result for result in group if result.question.answerable]
+        first = sum(result.first_relevant_rank == 1 for result in found)
+        any_rank = sum(result.first_relevant_rank is not None for result in found)
+        add(f"{key}_first", f"{name}: đoạn đứng đầu là đoạn đúng", found, _ratio(first, len(found)))
+        add(f"{key}_hit", f"{name}: có đoạn đúng trong {K} kết quả đầu", found, _ratio(any_rank, len(found)))
+        add(f"{key}_recall", f"{name}: Recall@{K}", found, _decimal(_mean([r.recall() for r in found])))
+        add(f"{key}_mrr", f"{name}: MRR", found, _decimal(_mean([r.reciprocal_rank for r in found])))
+    absent_sections = [result for result in sections if not result.question.answerable]
+    correct = sum(result.correct for result in absent_sections)
+    add("absent_section", "Tên mục không có: không mở nhầm", absent_sections, _ratio(correct, len(absent_sections)))
+    absent = [result for result in searches if not result.question.answerable]
+    correct = sum(result.correct for result in absent)
+    add("absent", "Tài liệu không có đáp án: nhận ra", absent, _ratio(correct, len(absent)))
+    present = [result for result in searches if result.question.answerable]
+    doubted = sum(not result.sure for result in present)
+    add("doubted", "Có đáp án nhưng báo không chắc (càng ít càng tốt)", present, _ratio(doubted, len(present)))
+    return rows
+
+
+def hit_rates(results: Sequence[Result]) -> dict[str, float]:
+    """Tỉ lệ câu có đoạn đúng trong ``K`` kết quả đầu, riêng cho từ khoá và cho câu hỏi."""
+    rates = {}
+    for name, plain in (("Từ khoá", False), ("Câu hỏi", True)):
+        group = [
+            result for result in _split(results)[1] if result.question.plain is plain and result.question.answerable
         ]
-    lines += [
-        f"| Tên mục không có trong tài liệu: không mở nhầm mục | {len(absent_sections)} | "
-        f"{_ratio(sum(result.correct for result in absent_sections), len(absent_sections))} |",
-        f"| Nội dung không có trong tài liệu: không trả về đoạn nào | {len(absent_typed)} | "
-        f"{_ratio(sum(result.correct for result in absent_typed), len(absent_typed))} |",
-    ]
-    if absent_asked:
-        lines.append(
-            f"| Hỏi như khi nói chuyện, tài liệu không có đáp án: không trả về đoạn nào | {len(absent_asked)} | "
-            f"{_ratio(sum(result.correct for result in absent_asked), len(absent_asked))} |"
-        )
-    lines += [
+        if group:
+            rates[name] = sum(result.first_relevant_rank is not None for result in group) / len(group)
+    return rates
+
+
+@dataclass(frozen=True)
+class QuestionFile:
+    """Một bộ câu hỏi cùng lời giới thiệu trong báo cáo."""
+
+    path: Path
+    title: str
+    about: str
+
+
+QUESTION_FILES = (
+    QuestionFile(
+        HELD_OUT_FILE,
+        "Bộ kiểm tra",
+        "Câu hỏi như khi nói chuyện trên một tài liệu có thật: hướng dẫn sử dụng của phần mềm TTS Manager, viết cho "
+        "nhân sự đọc. Câu hỏi và nhãn được viết và khoá lại (commit riêng) trước khi viết phần tìm theo nghĩa, "
+        "không dùng để chỉnh con số nào. Đây là bộ đáng tin nhất trong hai bộ.",
+    ),
+    QuestionFile(
+        QUESTIONS_FILE,
+        "Bộ phát triển",
+        "Câu hỏi trên các tài liệu do dự án tự soạn. Bộ này đã được dùng để chọn trọng số và quy tắc, nên kết quả "
+        "đẹp hơn thực tế; nó còn ở đây để thấy không có gì kém đi so với bản trước.",
+    ),
+)
+
+
+def render_set(
+    file: QuestionFile,
+    question_set: QuestionSet,
+    by_mode: Mapping[str, Sequence[Result]],
+    baseline: Mapping[str, str],
+) -> list[str]:
+    """Phần báo cáo của một bộ câu hỏi: bảng so sánh các cách tìm, rồi các câu chưa đạt."""
+    modes = list(by_mode)
+    measured = {mode: {row.key: row for row in measure(results)} for mode, results in by_mode.items()}
+    first = measure(by_mode[modes[0]])
+    lines = [
+        f"### {file.title}: {len(question_set.questions)} câu",
         "",
-        "### Theo kiểu câu hỏi",
+        f"{file.about} (`scripts/{file.path.name}`)",
         "",
-        "| Câu hỏi theo tên mục | Số câu | Mở đúng mục |",
-        "| --- | ---: | ---: |",
+        "| Phép đo | Số câu |" + (" Bản trước |" if baseline else "") + "".join(f" {MODE_NAMES[m]} |" for m in modes),
+        "| --- | ---: |" + (" ---: |" if baseline else "") + " ---: |" * len(modes),
     ]
-    for variant, group in _by_variant(named_sections):
-        lines.append(
-            f"| {variants[variant]} | {len(group)} | {_ratio(sum(result.correct for result in group), len(group))} |"
-        )
-    lines += [
-        "",
-        f"| Tìm theo nội dung | Số câu | Recall@{K} | MRR | Không có kết quả |",
-        "| --- | ---: | ---: | ---: | ---: |",
-    ]
-    for variant, group in _by_variant(named_searches):
-        recall = _decimal(_mean([result.recall() for result in group]))
-        mrr = _decimal(_mean([result.reciprocal_rank for result in group]))
-        empty = sum(not result.ranked for result in group)
-        lines.append(f"| {variants[variant]} | {len(group)} | {recall} | {mrr} | {empty} |")
+    for row in first:
+        before = f" {baseline.get(row.key, '—')} |" if baseline else ""
+        values = "".join(f" {measured[mode][row.key].value} |" for mode in modes)
+        lines.append(f"| {row.name} | {row.count} |{before}{values}")
+
+    best = modes[-1]
+    results = by_mode[best]
+    variants = question_set.variants
+    _sections, searches = _split(results)
+    groups = _by_variant([result for result in searches if result.question.answerable])
+    if groups:
+        lines += [
+            "",
+            f"Theo kiểu câu hỏi, cách “{MODE_NAMES[best]}”:",
+            "",
+            f"| Kiểu | Số câu | Có đoạn đúng trong {K} kết quả đầu | Recall@{K} | MRR |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for variant, group in groups:
+            hits = sum(result.first_relevant_rank is not None for result in group)
+            recall = _decimal(_mean([result.recall() for result in group]))
+            mrr = _decimal(_mean([result.reciprocal_rank for result in group]))
+            lines.append(f"| {variants[variant]} | {len(group)} | {hits}/{len(group)} | {recall} | {mrr} |")
 
     misses = [result for result in results if not result.correct]
-    search_misses = [result for result in named_searches if not result.correct]
-    empty = sum(not result.ranked for result in search_misses)
-    partial = sum(result.first_relevant_rank == 1 for result in search_misses)
     lines += [
         "",
-        "### Các câu chưa đạt",
+        f"<details><summary>{len(misses)} câu chưa đạt trọn vẹn với cách “{MODE_NAMES[best]}”</summary>",
         "",
-        "Câu theo tên mục: mở sai mục. Câu theo nội dung: thiếu đoạn liên quan trong "
-        f"{K} kết quả đầu, hoặc kết quả đầu tiên không liên quan. Trong {len(search_misses)} câu theo nội dung "
-        f"chưa đạt, {empty} câu không nhận được kết quả nào, {partial} câu có kết quả đầu tiên đúng nhưng thiếu "
-        f"đoạn liên quan khác, {len(search_misses) - empty - partial} câu có kết quả đầu tiên không liên quan.",
+        "Câu theo tên mục: mở sai mục. Câu theo nội dung: thiếu một đoạn liên quan, đoạn đứng đầu không phải đoạn "
+        "đúng, hoặc tài liệu không có đáp án mà ứng dụng không nhận ra.",
         "",
         "| Mã | Kiểu | Câu hỏi | Kết quả |",
         "| --- | --- | --- | --- |",
@@ -494,22 +579,39 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
         f"| {result.question.id} | {variants[result.question.variant]} | {_quote(result.question.query)} "
         f"| {_explain(result)} |"
         for result in misses
-    ]
-    if not misses:
-        lines.append("| — | — | — | Mọi câu đều đạt. |")
+    ] or ["| — | — | — | Mọi câu đều đạt. |"]
+    lines += ["", "</details>", ""]
+    return lines
 
-    lines += [
+
+def render(sets: Sequence[Sequence[str]], corpora: Sequence[str], today: date, modes: Sequence[str]) -> str:
+    """Phần Markdown ghi vào ``docs/BENCHMARK.md``, kể cả hai dấu mốc."""
+    lines = [
+        BLOCK_START,
+        "## Chất lượng tìm kiếm",
         "",
+        f"Sinh bởi `python scripts/evaluate.py --output docs/BENCHMARK.md` ngày {today.isoformat()}.",
+        "",
+        "- **Chỉ so chữ**: BM25 trên chữ đã trả dấu và sửa lỗi gõ, tính cả tên mục. Luôn có, không cần cài thêm gì.",
+        "- **Chữ + nghĩa**: cộng thêm mô hình multilingual-e5-small chạy trên máy (`requirements-semantic.txt`).",
+    ]
+    if MEANING not in modes:
+        lines.append("- Lần đo này chỉ có cách so chữ: máy đo chưa có mô hình tìm theo nghĩa.")
+    lines.append("")
+    for part in sets:
+        lines += part
+    lines += [
         "### Cách đo",
         "",
-        "- Mỗi câu hỏi đi qua `NotebookService.answer`, như khi người dùng gõ trong ô hỏi. "
-        f"Câu theo nội dung được gửi kèm tiền tố “{SEARCH_PREFIX.strip()}”; câu hỏi như khi nói chuyện được gửi "
-        "nguyên văn, và nếu ứng dụng mở một mục thay vì đưa ra đoạn văn thì câu đó tính là không có kết quả.",
+        "- Mỗi câu hỏi đi qua `NotebookService.answer`, như khi người dùng gõ trong ô hỏi. Từ khoá được gửi kèm tiền "
+        f"tố “{SEARCH_PREFIX.strip()}”; câu hỏi được gửi nguyên văn, và nếu ứng dụng mở một mục thay vì đưa ra đoạn "
+        "văn thì câu đó tính là không có kết quả.",
         "- Theo tên mục: đúng khi ứng dụng mở đúng mục ghi trong nhãn (ứng dụng chỉ mở một mục, nên đây là top-1).",
         f"- Theo nội dung: nhãn là các đoạn văn liên quan. Recall@{K} là tỉ lệ đoạn liên quan nằm trong {K} kết quả "
-        "đầu (ứng dụng trả về tối đa "
-        f"{MAX_HITS}); MRR là trung bình của 1/hạng của kết quả liên quan đầu tiên, 0 nếu không có. "
-        "Cả hai lấy trung bình trên các câu có đáp án.",
+        f"đầu (ứng dụng trả về tối đa {MAX_HITS}); MRR là trung bình của 1/hạng của kết quả liên quan đầu tiên, 0 "
+        "nếu không có.",
+        "- Tài liệu không có đáp án: đúng khi ứng dụng không trả về đoạn nào, hoặc nói rõ “có thể tài liệu này không "
+        "nói về…”. Bản trước chưa biết nói không chắc, nên chỉ tính số câu không trả về đoạn nào.",
         "- Đoạn liên quan là đoạn nêu trực tiếp điều câu hỏi cần, kể cả khi không lặp lại từ khoá; với bài tập và "
         "khung ghi chú, tính cả dòng tên bài/tên khung lẫn đoạn đề bài, không tính ví dụ.",
         "- Tài liệu:",
@@ -519,17 +621,11 @@ def render(question_set: QuestionSet, results: Sequence[Result], corpora: Sequen
         "",
         "### Giới hạn",
         "",
-        f"- Bộ câu hỏi nhỏ ({len(results)} câu): với {len(named_sections)} câu theo tên mục, mỗi câu sai làm độ chính "
-        f"xác giảm {_decimal(100 / len(named_sections), 1)} điểm phần trăm. Con số chỉ cho thấy xu hướng, "
-        "chưa đủ để so sánh hai phiên bản chênh nhau ít.",
-        "- Các PDF đều do dự án tự dựng, ngắn và bố cục sạch; chưa đo trên tài liệu thật đa dạng "
-        "(giáo trình dài, bản quét, nhiều cột, bảng biểu).",
-        "- Nhãn do chính phía phát triển ứng dụng soạn, một lượt, không có người chấm độc lập. Câu hỏi được viết khi "
-        "đã biết nội dung tài liệu nên phần lớn dùng đúng từ ngữ của văn bản. Các kiểu “gõ sai một chữ cái” và "
-        "“diễn đạt khác văn bản” được đưa vào dù biết trước là điểm yếu của so khớp theo từ.",
-        "- Nhóm “hỏi như khi nói chuyện” (trên sổ tay nhân viên mẫu) được thêm ngày 2026-12-07, sau khi dùng thử "
-        "thấy câu hỏi dài không ra kết quả. Câu hỏi và nhãn được viết một lượt trước khi sửa phần tìm kiếm và "
-        "giữ nguyên sau đó; người viết đã biết nội dung sổ tay.",
+        "- Hai bộ câu hỏi đều nhỏ: chênh nhau vài câu chưa nói lên điều gì.",
+        "- Câu hỏi và nhãn do phía phát triển soạn, không có người chấm độc lập, và người viết đã đọc tài liệu. Vì vậy "
+        "phần dưới đo thêm trên một bộ câu hỏi công khai do người khác viết.",
+        "- Người viết phần tìm kiếm đã thấy bản trước trả lời từng câu của bộ kiểm tra trước khi bắt đầu sửa.",
+        "- Chưa đo trên giáo trình dài, bản quét, tài liệu nhiều cột hay nhiều bảng.",
         "",
         "Chạy lại: `python scripts/evaluate.py --details` để xem kết quả từng câu; "
         "thêm `--output docs/BENCHMARK.md` để ghi lại phần này.",
@@ -571,27 +667,68 @@ def write_block(path: Path, block: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def load_baseline(name: str) -> dict[str, str]:
+    """Kết quả của bản trước trên một bộ câu hỏi, đã viết thành chữ; rỗng nếu chưa từng đo."""
+    if not BASELINE_FILE.is_file():
+        return {}
+    return dict(json.loads(BASELINE_FILE.read_text(encoding="utf-8"))["sets"].get(name, {}))
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--questions", type=Path, default=QUESTIONS_FILE, help="tệp câu hỏi có nhãn (JSON)")
+    parser.add_argument("--questions", type=Path, help="chỉ chấm một tệp câu hỏi (JSON); mặc định là cả hai bộ")
+    parser.add_argument("--mode", choices=(WORDS, MEANING), help="chỉ chấm một cách tìm; mặc định là cả hai")
     parser.add_argument("--details", action="store_true", help="in thêm kết quả của từng câu hỏi")
     parser.add_argument("--output", type=Path, help="ghi kết quả vào tệp Markdown này, giữa hai dấu mốc")
+    parser.add_argument(
+        "--require-hit",
+        type=float,
+        metavar="TỈ_LỆ",
+        help=f"kết thúc với lỗi nếu tỉ lệ câu có đoạn đúng trong {K} kết quả đầu thấp hơn mức này (0–1)",
+    )
     arguments = parser.parse_args(argv)
 
-    question_set = load_questions(arguments.questions)
+    files = QUESTION_FILES
+    if arguments.questions:
+        known = {file.path.resolve(): file for file in QUESTION_FILES}
+        path = arguments.questions.resolve()
+        files = (known.get(path, QuestionFile(path, "Bộ câu hỏi", "Bộ câu hỏi riêng.")),)
+
+    sets, details, failures = [], [], []
     with tempfile.TemporaryDirectory() as temporary:
         work_dir = Path(temporary)
         documents = build_documents(work_dir)
-        results = evaluate(question_set.questions, documents, work_dir)
-        corpora = describe_corpora(documents)
+        services = {mode: service_for(mode, work_dir) for mode in MODE_NAMES if arguments.mode in (None, mode)}
+        services = {mode: service for mode, service in services.items() if service is not None}
+        if not services:
+            parser.error("máy này chưa có mô hình tìm theo nghĩa: python -m ai_notebook.semantic")
+        used: set[str] = set()
+        for file in files:
+            question_set = load_questions(file.path)
+            used |= {question.document for question in question_set.questions}
+            by_mode = {
+                mode: evaluate(question_set.questions, documents, service, work_dir)
+                for mode, service in services.items()
+            }
+            sets.append(render_set(file, question_set, by_mode, load_baseline(file.path.name)))
+            for mode, results in by_mode.items():
+                details.append(f"\n{file.title} — {MODE_NAMES[mode]}\n\n" + render_details(question_set, results))
+                failures += [
+                    f"{file.title}, {MODE_NAMES[mode]}, {name.lower()}: {_decimal(100 * rate, 1)} %"
+                    for name, rate in hit_rates(results).items()
+                    if arguments.require_hit is not None and rate < arguments.require_hit
+                ]
+        corpora = describe_corpora({key: path for key, path in documents.items() if key in used})
 
-    block = render(question_set, results, corpora, date.today())
+    block = render(sets, corpora, date.today(), list(services))
     if arguments.output:
         write_block(arguments.output, block)
     print(block)
     if arguments.details:
-        print()
-        print(render_details(question_set, results))
+        print("\n".join(details))
+    if failures:
+        required = _decimal(100 * arguments.require_hit, 1)
+        sys.exit(f"Có đoạn đúng trong {K} kết quả đầu, cần ít nhất {required} %:\n  " + "\n  ".join(failures))
 
 
 if __name__ == "__main__":

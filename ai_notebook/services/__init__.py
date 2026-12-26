@@ -6,10 +6,12 @@ bao giờ gọi thẳng vào ``ai_notebook.pdf``.
 """
 
 from ..pdf import PdfError
-from .query import NotebookService, parse_intent
+from .query import Meaning, MeaningStatus, NotebookService, parse_intent
 from .storage import NotebookStorage, UploadError, safe_pdf_name
 
 __all__ = [
+    "Meaning",
+    "MeaningStatus",
     "NotebookService",
     "NotebookStorage",
     "PdfError",

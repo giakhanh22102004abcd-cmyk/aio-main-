@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from semantic_fakes import ConceptEncoder
 
 from ai_notebook.models import AnswerKind
 from ai_notebook.pdf import PdfError
-from ai_notebook.services import NotebookService, NotebookStorage, UploadError, parse_intent, safe_pdf_name
+from ai_notebook.semantic import SemanticEngine
+from ai_notebook.services import (
+    Meaning,
+    NotebookService,
+    NotebookStorage,
+    UploadError,
+    parse_intent,
+    safe_pdf_name,
+)
 
 SESSION = "a" * 32
 OTHER_SESSION = "b" * 32
@@ -85,7 +96,9 @@ class TestAnswer:
         answer = service.answer(sample_pdf, "tìm: vòng lặp", tmp_path)
         assert answer.kind is AnswerKind.SEARCH and answer.message == ""
         assert answer.query == "tìm: vòng lặp"
-        assert all("vòng lặp" in hit.text for hit in answer.hits)
+        # Từ cần tìm nằm trong đoạn, hoặc trong tên mục chứa đoạn đó.
+        assert all("vòng lặp" in f"{hit.section} {hit.text}" for hit in answer.hits)
+        assert "vòng lặp" in answer.hits[0].text  # đoạn nhắc thẳng tới nó đứng trước
 
     def test_search_prefix_without_keywords_explains_itself(self, service, sample_pdf, tmp_path):
         answer = service.answer(sample_pdf, "tìm:", tmp_path)
@@ -96,12 +109,11 @@ class TestAnswer:
         assert answer.kind is AnswerKind.MESSAGE and not answer.found
         assert "Không có đoạn nào khớp với “quantum computing”" in answer.message
 
-    def test_keyword_found_only_in_a_title_points_to_that_section(self, service, sample_pdf, tmp_path):
+    def test_keyword_found_only_in_a_title_brings_up_that_section(self, service, sample_pdf, tmp_path):
         # "Giả mã" chỉ có ở tên mục; thân mục là một khung mã không chứa hai từ này.
         answer = service.answer(sample_pdf, "tìm: giả mã", tmp_path)
-        assert answer.kind is AnswerKind.MESSAGE and not answer.found
-        assert "có mục mang tên này" in answer.message
-        assert answer.suggestions == ("4. Giả mã",)
+        assert answer.kind is AnswerKind.SEARCH and answer.sure
+        assert [hit.section for hit in answer.hits] == ["4. Giả mã"]
 
     def test_search_debug_dict_is_compact_json(self, service, sample_pdf, tmp_path):
         import json
@@ -316,6 +328,117 @@ class TestHandbookSample:
         answer = service.answer(handbook_pdf, "nghỉ thai sản", tmp_path)
         assert answer.kind is AnswerKind.MESSAGE and answer.section is None and not answer.hits
         assert "Không tìm thấy" in answer.message
+
+
+class TestQuestions:
+    """Câu hỏi như khi nói chuyện, khi chưa có mô hình tìm theo nghĩa."""
+
+    def test_a_question_that_names_a_section_opens_it(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "bảo mật thông tin là gì", tmp_path)
+        assert answer.kind is AnswerKind.SECTION and answer.section.title == "7. Bảo mật thông tin"
+
+    def test_a_question_about_something_in_a_section_gets_the_passage(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "nghỉ phép năm được bao nhiêu ngày", tmp_path)
+        assert answer.kind is AnswerKind.SEARCH and answer.is_question and answer.sure
+        assert "12 ngày phép năm" in answer.hits[0].text
+
+    @pytest.mark.parametrize("query", ["mục 4 nói gì", "phần 4", "4."])
+    def test_a_section_number_opens_the_section(self, service, handbook_pdf, tmp_path, query):
+        answer = service.answer(handbook_pdf, query, tmp_path)
+        assert answer.section is not None and answer.section.title == "4. Nghỉ ốm và nghỉ việc riêng"
+
+    def test_arabic_number_finds_a_roman_section(self, service, synthetic_pdf, tmp_path):
+        answer = service.answer(synthetic_pdf, "mục 4", tmp_path)
+        assert answer.section is not None and answer.section.title.startswith("IV.")
+
+    def test_typing_without_accents_says_what_was_searched(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "mat khau phai dai bao nhieu ky tu", tmp_path)
+        assert answer.corrected == "mật khẩu phải dài bao nhiêu ký tự"
+        assert "ít nhất 12 ký tự" in answer.hits[0].text
+
+    def test_an_answer_the_document_lacks_is_flagged(self, service, handbook_pdf, tmp_path):
+        answer = service.answer(handbook_pdf, "quán ăn trưa gần văn phòng nào ngon", tmp_path)
+        assert not answer.sure and "Có thể tài liệu này không nói về" in answer.message
+
+
+class TestMeaning:
+    """Có mô hình (giả): kết quả tính cả nghĩa, và giao diện biết mọi việc đang tới đâu."""
+
+    @staticmethod
+    def _service(settings, tmp_path, **options) -> NotebookService:
+        defaults = {
+            "load": lambda _directory: ConceptEncoder(),
+            "has_packages": lambda: True,
+            "installed": lambda _d: True,
+        }
+        return NotebookService(settings, SemanticEngine(tmp_path / "models", **{**defaults, **options}))
+
+    def test_question_in_other_words_finds_the_rule(self, settings, handbook_pdf, tmp_path):
+        service = self._service(settings, tmp_path)
+        answer = service.answer(handbook_pdf, "cưới vợ được nghỉ mấy ngày", tmp_path)
+        assert answer.by_meaning and answer.is_question
+        assert any("kết hôn" in hit.text for hit in answer.hits)
+
+    def test_keywords_that_nothing_mentions_get_the_nearest_passages(self, settings, handbook_pdf, tmp_path):
+        answer = self._service(settings, tmp_path).answer(handbook_pdf, "tìm: tiệc cưới ở nhà hàng", tmp_path)
+        assert answer.by_meaning and not answer.sure
+        assert "Không có đoạn nào nói rõ về “tiệc cưới ở nhà hàng”" in answer.message
+
+    def test_status_follows_the_document(self, settings, handbook_pdf, tmp_path):
+        service = self._service(settings, tmp_path)
+        assert service.meaning_status().state is Meaning.ON
+        service.prepare(handbook_pdf)
+        service.answer(handbook_pdf, "cưới vợ được nghỉ mấy ngày", tmp_path)  # chờ đọc xong
+        assert service.meaning_status(handbook_pdf).state is Meaning.ON
+
+    def test_answers_by_words_while_the_document_is_being_read(self, settings, handbook_pdf, tmp_path):
+        release = threading.Event()
+
+        class Slow(ConceptEncoder):
+            def encode_passages(self, texts, report=None):
+                release.wait(10)
+                return super().encode_passages(texts, report)
+
+        service = self._service(replace(settings, semantic_wait_seconds=0.05), tmp_path, load=lambda _d: Slow())
+        answer = service.answer(handbook_pdf, "được nghỉ phép bao nhiêu ngày", tmp_path)
+        assert not answer.by_meaning and "đang đọc tài liệu" in answer.message
+        assert service.meaning_status(handbook_pdf).state is Meaning.READING
+        release.set()
+
+    def test_turning_it_on_downloads_the_model(self, settings, tmp_path):
+        calls = []
+        service = self._service(
+            settings,
+            tmp_path,
+            installed=lambda _d: bool(calls),
+            fetch=lambda directory, report, *, base_url: calls.append(directory),
+        )
+        status = service.meaning_status()
+        assert status.state is Meaning.OFF and status.megabytes == 135
+        service.turn_on_meaning()
+        for _attempt in range(200):
+            if service.meaning_status().state is Meaning.ON:
+                break
+            time.sleep(0.02)
+        assert calls == [tmp_path / "models"]
+
+    @pytest.mark.parametrize(
+        ("options", "state"),
+        [({"has_packages": lambda: False}, Meaning.UNAVAILABLE), ({"load": lambda _d: 1 / 0}, Meaning.BROKEN)],
+    )
+    def test_it_steps_aside_when_it_cannot_run(self, settings, handbook_pdf, tmp_path, options, state):
+        service = self._service(settings, tmp_path, **options)
+        answer = service.answer(handbook_pdf, "được nghỉ phép bao nhiêu ngày", tmp_path)
+        assert answer.hits and not answer.by_meaning
+        assert service.meaning_status(handbook_pdf).state is state
+
+    def test_switched_off_or_unreadable_file(self, settings, handbook_pdf, tmp_path):
+        off = NotebookService(settings)
+        off.turn_on_meaning()
+        assert off.meaning_status().state is Meaning.UNAVAILABLE and off.prepare(handbook_pdf) is None
+        broken = tmp_path / "broken.pdf"
+        broken.write_bytes(b"%PDF-1.7 broken")
+        assert self._service(settings, tmp_path).prepare(broken) is None
 
 
 class TestManifest:

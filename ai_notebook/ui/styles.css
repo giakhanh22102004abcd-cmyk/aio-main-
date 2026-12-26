@@ -6,7 +6,10 @@
    • Bộ chọn [data-testid] / .st* chỉnh các thành phần gốc của Streamlit. Mỗi
      chỗ ghi cả tên của Streamlit 1.35 lẫn tên ở bản mới hơn khi hai tên khác
      nhau: "element-container" / "stElementContainer", "column" / "stColumn",
-     ".main" / "[data-testid=stMain]".
+     ".main" / "[data-testid=stMain]", ô nhập "data-baseweb=input" /
+     "stTextInputRootElement" (bản mới không còn dùng thư viện BaseWeb), hàng cột
+     "stHorizontalBlock" (bản mới bọc thêm một lớp "stLayoutWrapper"), lựa chọn của
+     st.radio "[role=radiogroup] > label" / "stRadioOption".
    • .nb-marker-* là phần tử rỗng do components.marker_html() đặt ngay trước một
      khối Streamlit (hàng nút gợi ý, nút mục trước/tiếp) để định kiểu riêng khối đó.
 
@@ -79,28 +82,32 @@
    Nền trắng, viền đạt tương phản 3:1 (WCAG 1.4.11) để nhận ra ngay đâu là chỗ
    gõ; khi đang gõ, viền dày lên bằng màu nhấn thay cho vòng focus. */
 
-.stApp [data-baseweb="input"] {
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) {
   background: var(--nb-background);
   border: 1px solid var(--nb-control);
   border-radius: 10px;
   transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-.stApp [data-baseweb="input"] > div,
-.stApp [data-baseweb="input"] input {
+/* Bản Streamlit mới ghi cứng chiều cao 40px cho khung: để khung cao theo ô nhập bên trong. */
+.stApp [data-testid="stTextInputRootElement"] {
+  height: auto;
+}
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) > div,
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) input {
   background: transparent;
 }
-.stApp [data-baseweb="input"]:hover {
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]):hover {
   border-color: var(--nb-text);
 }
-.stApp [data-baseweb="input"]:focus-within {
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]):focus-within {
   border-color: var(--nb-accent);
   box-shadow: 0 0 0 1px var(--nb-accent);
 }
-.stApp [data-baseweb="input"] input {
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) input {
   font-size: 1rem;
   color: var(--nb-text);
 }
-.stApp [data-baseweb="input"] input::placeholder {
+.stApp :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) input::placeholder {
   color: var(--nb-muted);
   opacity: 1;
 }
@@ -182,6 +189,7 @@
 }
 .stApp [data-testid="stFileUploaderDropzoneInstructions"] > div > span {
   display: block;
+  white-space: normal;
   font-size: 1rem;
   font-weight: 600;
   color: var(--nb-text);
@@ -268,7 +276,7 @@
   text-wrap: pretty;
 }
 .stApp .nb-sample-note {
-  margin: 0.75rem 0 -0.25rem;
+  margin: 0.75rem 0 0.5rem;
   font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--nb-muted);
@@ -348,7 +356,7 @@
 .stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
   align-items: flex-end;
 }
-.stApp [data-testid="stForm"] [data-baseweb="input"] input {
+.stApp [data-testid="stForm"] :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) input {
   min-height: 2.75rem;
   padding-left: 2.625rem;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23566173' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
@@ -379,14 +387,18 @@
   overflow: hidden;
   pointer-events: none;
 }
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
-  + [data-testid="stHorizontalBlock"] {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) {
   flex-wrap: wrap;             /* hết chỗ thì xuống dòng — trình duyệt đo, không ước lượng */
   gap: 0.5rem;
 }
 /* Mỗi cột co theo nút của nó (Streamlit chia đều bề ngang, và xếp chồng trên điện thoại). */
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
-  + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]) {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) > :is([data-testid="column"], [data-testid="stColumn"]) {
   flex: 0 1 auto !important;
   width: auto !important;
   min-width: 0 !important;
@@ -395,8 +407,10 @@
 /* Streamlit ghi cứng bề rộng đo ở lần vẽ trước (đơn vị px) vào các lớp bọc bên
    trong cột — khối dọc, khung phần tử, khung nút. Cột vì thế giữ bề rộng cũ và
    nút dài bị ép xuống hai dòng; bỏ đi để cột đo đúng theo nút. */
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
-  + [data-testid="stHorizontalBlock"]
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  )
   :is(
     [data-testid="stVerticalBlock"],
     [data-testid="element-container"],
@@ -406,8 +420,10 @@
   ) {
   width: auto !important;
 }
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
-  + [data-testid="stHorizontalBlock"] button {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) button {
   min-height: 2.5rem;
   max-width: 100%;
   border-radius: 999px;
@@ -417,17 +433,21 @@
 
 /* ---- Cách hỏi: "gõ gì → được gì" ------------------------------------------ */
 
+/* Cột trái rộng theo ví dụ dài nhất (tên mục có thật của tài liệu đang mở), tối đa 17rem. */
 .stApp .nb-tips {
   list-style: none;
   margin: 0;
   padding: 0;
   max-width: 68ch;
+  display: grid;
+  grid-template-columns: fit-content(17rem) minmax(0, 1fr);
+  column-gap: 0.75rem;
 }
 .stApp .nb-tips li {
   display: grid;
-  grid-template-columns: 9.5rem 1fr;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: 0.75rem;
   margin: 0;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--nb-border);
@@ -445,6 +465,9 @@
   background: var(--nb-surface);
   color: var(--nb-text);
   font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .nb-key-result {
@@ -687,6 +710,47 @@
   box-decoration-break: clone;
 }
 
+/* Câu đáng đọc nhất của đoạn (tìm theo nghĩa): tô nhạt cả câu, từ khớp bên trong vẫn tô đậm. */
+.stApp .nb-hit .nb-focus {
+  background: color-mix(in srgb, var(--nb-mark) 38%, transparent);
+  padding: 0.125em 0.1875em;
+  margin: 0 -0.1875em;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Đoạn khớp nhất với một câu hỏi: đọc được ngay, nên chữ to như thân bài và viền màu nhấn. */
+.nb-hit-best {
+  border-color: color-mix(in srgb, var(--nb-accent) 45%, var(--nb-border));
+  box-shadow: 0 1px 2px rgb(24 32 46 / 6%), 0 8px 24px -12px rgb(37 73 184 / 22%);
+  padding: 1.125rem 1.25rem 0.875rem;
+}
+.nb-hit-best .nb-hit-text {
+  margin-top: 0.625rem;
+  font-size: 1.125rem;
+  line-height: 1.7;
+  color: var(--nb-text);
+  overflow-wrap: break-word;
+}
+
+/* Nhãn đứng dưới một thẻ kết quả: nút "Đọc mục…" đã chừa sẵn khoảng trống phía trên. */
+.nb-section-label.nb-label-tight {
+  margin-top: 0.25rem;
+}
+
+/* "Đã tìm: …" — câu gõ được trả dấu hoặc sửa chữ thành gì. */
+.stApp .nb-corrected {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--nb-muted);
+}
+.stApp .nb-corrected strong {
+  font-weight: 600;
+  color: var(--nb-text);
+}
+
 /* Nút "Đọc mục …" ngay dưới thẻ kết quả: một liên kết, không phải một nút nữa. */
 :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-hit)
   + :is([data-testid="element-container"], [data-testid="stElementContainer"]) {
@@ -713,26 +777,34 @@
 
 /* ---- Mục trước / mục tiếp theo ------------------------------------------- */
 
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
-  + [data-testid="stHorizontalBlock"] {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) {
   margin-top: 1rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--nb-border);
 }
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
-  + [data-testid="stHorizontalBlock"] button {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) button {
   min-height: 3.25rem;
   justify-content: flex-start;
   text-align: left;
   font-weight: 500;
 }
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
-  + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]):last-child button {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) > :is([data-testid="column"], [data-testid="stColumn"]):last-child button {
   justify-content: flex-end;
   text-align: right;
 }
-:is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager)
-  + [data-testid="stHorizontalBlock"] button > div {
+:is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-pager) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) button > div {
   justify-content: inherit;
 }
 
@@ -797,9 +869,24 @@
   font-variant-numeric: tabular-nums;
 }
 .nb-side-note {
+  margin-bottom: 0.5rem;
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--nb-muted);
+}
+/* Thanh tiến độ: tải mô hình, đọc tài liệu. */
+.nb-progress {
+  height: 6px;
+  margin: 0.5rem 0;
+  border-radius: 999px;
+  background: var(--nb-surface-strong);
+  overflow: hidden;
+}
+.nb-progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nb-accent);
+  transition: width 400ms ease-out;
 }
 .nb-side-footer {
   margin-top: 0.25rem;
@@ -816,25 +903,35 @@
 [data-testid="stSidebar"] .stRadio [role="radiogroup"] {
   gap: 0.125rem;
 }
-[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label {
+[data-testid="stSidebar"] .stRadio :is([role="radiogroup"] > label, [data-testid="stRadioOption"]) {
   width: 100%;
   margin: 0;
   padding: 0.5rem 0.625rem;
   border-radius: 8px;
   transition: background-color 150ms ease-out;
 }
-[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:hover {
+[data-testid="stSidebar"] .stRadio :is([role="radiogroup"] > label, [data-testid="stRadioOption"]):hover {
   background: var(--nb-surface-strong);
 }
-[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:has(input:checked) {
+[data-testid="stSidebar"] .stRadio :is([role="radiogroup"] > label, [data-testid="stRadioOption"]):has(input:checked) {
   background: var(--nb-accent-soft);
 }
-[data-testid="stSidebar"] .stRadio [role="radiogroup"] > label:has(input:checked) p {
+[data-testid="stSidebar"] .stRadio :is([role="radiogroup"] > label, [data-testid="stRadioOption"]):has(input:checked) p {
   color: var(--nb-accent);
   font-weight: 600;
 }
 [data-testid="stSidebar"] .stRadio p {
   overflow-wrap: anywhere;
+}
+/* Dòng tài liệu dài hết bề ngang thanh bên, như các dòng của dàn ý. */
+[data-testid="stSidebar"] :is(
+  [data-testid="stElementContainer"]:has(> .stRadio),
+  .stRadio,
+  .stRadio [role="radiogroup"],
+  .stRadio [data-testid="stRadioGroup"] > div,
+  .stRadio [data-testid="stRadioOption"]
+) {
+  width: 100%;
 }
 
 /* Ô tải tệp ở thanh bên: gọn lại, chỉ còn một dòng chữ và nút. */
@@ -940,6 +1037,8 @@
   [data-testid="stMain"] .block-container {
     padding-top: 3rem;
   }
+  /* Dòng nguồn xuống hàng thì dấu "·" rơi ra đầu dòng: màn hình hẹp bỏ dấu đó. */
+  .nb-meta span + span:not(:nth-child(2))::before { content: none; }
   .nb-title { font-size: 1.5rem; }
   .nb-title-large { font-size: 1.875rem; }
   .stApp .nb-lead { font-size: 1.0625rem; }
@@ -947,14 +1046,19 @@
     grid-template-columns: 1fr;
     gap: 1rem;
   }
+  .stApp .nb-tips {
+    display: block;
+  }
   .stApp .nb-tips li,
   .stApp .nb-facts > div {
     grid-template-columns: 1fr;
     gap: 0.25rem;
   }
   /* Cột xếp chồng khi màn hình hẹp: bỏ cột trống (ô "mục trước" ở mục đầu tiên). */
-  :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker)
-    + [data-testid="stHorizontalBlock"] > :is([data-testid="column"], [data-testid="stColumn"]):not(:has(button)) {
+  :is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) > :is([data-testid="column"], [data-testid="stColumn"]):not(:has(button)) {
     display: none;
   }
 }
@@ -965,8 +1069,10 @@
 
 @media (pointer: coarse) {
   [data-testid="stSidebar"] .stButton button:is([kind="secondary"], [kind="primary"]),
-  :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips)
-    + [data-testid="stHorizontalBlock"] button,
+  :is(
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stHorizontalBlock"],
+    :is([data-testid="element-container"], [data-testid="stElementContainer"]):has(.nb-marker-chips) + [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+  ) button,
   .stApp [data-testid="stFileUploaderDropzone"] button,
   .stApp [data-testid="stFileUploaderDeleteBtn"] button {
     min-height: 2.75rem;

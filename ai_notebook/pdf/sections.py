@@ -16,6 +16,7 @@ from .headings import (
     looks_like_heading,
     parse_section_id,
     same_section_id,
+    section_id_to_numbers,
     should_end_section,
     split_query,
     strip_section_id,
@@ -91,7 +92,11 @@ def find_section(
 
     target: Heading | None = None
     if section_id:
-        target = _first_with_id(primary, section_id) or _first_with_id(candidates, section_id)
+        target = (
+            _first_with_id(primary, section_id)
+            or _first_with_number(primary, section_id)
+            or _first_with_id(candidates, section_id)
+        )
     if target is None and (title or not section_id):
         wanted = title or query
         target = _best_title_match(primary, wanted) or _best_title_match(candidates, wanted)
@@ -133,6 +138,12 @@ def suggest_headings(headings: Sequence[Heading], query: str, limit: int = 3) ->
 
 def _first_with_id(headings: Sequence[Heading], section_id: str) -> Heading | None:
     return next((h for h in headings if same_section_id(h.section_id, section_id)), None)
+
+
+def _first_with_number(headings: Sequence[Heading], section_id: str) -> Heading | None:
+    """Cùng số nhưng viết kiểu khác: gõ "mục 4" khi tài liệu đánh số "IV"."""
+    wanted = section_id_to_numbers(section_id)
+    return next((h for h in headings if wanted and section_id_to_numbers(h.section_id) == wanted), None)
 
 
 def _best_title_match(headings: Sequence[Heading], title: str) -> Heading | None:

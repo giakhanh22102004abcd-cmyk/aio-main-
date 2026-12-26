@@ -16,16 +16,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Cài thư viện trước, mã nguồn sau: sửa mã không làm mất lớp cache của bước cài đặt.
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements-semantic.txt ./
+RUN pip install -r requirements.txt -r requirements-semantic.txt
 
 COPY app.py ./
 COPY .streamlit ./.streamlit
 COPY ai_notebook ./ai_notebook
 COPY samples ./samples
 
-# Chạy bằng người dùng thường; /data là nơi duy nhất ứng dụng ghi tệp
-# (PDF tải lên và ảnh cắt, theo từng phiên).
+# Chạy bằng người dùng thường; /data là nơi duy nhất ứng dụng ghi tệp: PDF tải lên và
+# ảnh cắt theo từng phiên, cùng mô hình tìm theo nghĩa (tải một lần khi bấm "Tải và bật",
+# hoặc trước đó bằng: docker run --rm -v ... khanh-ai-notebook python -m ai_notebook.semantic).
 RUN useradd --create-home --uid 1000 notebook \
     && mkdir /data \
     && chown notebook:notebook /data

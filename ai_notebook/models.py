@@ -155,10 +155,14 @@ class SearchHit:
     page: int
     #: Tên mục chứa đoạn này; rỗng nếu đoạn đứng trước tiêu đề đầu tiên.
     section: str = ""
-    #: Điểm BM25 — chỉ có ý nghĩa khi so các kết quả của cùng một câu hỏi.
+    #: Tiêu đề phụ đứng trên đoạn này trong mục ("Phím tắt"), nếu có.
+    label: str = ""
+    #: Điểm xếp hạng — chỉ có ý nghĩa khi so các kết quả của cùng một câu hỏi.
     score: float = 0.0
     #: Vị trí ``(đầu, cuối)`` trong ``text`` của những từ cần tô sáng.
     spans: tuple[tuple[int, int], ...] = ()
+    #: Vị trí ``(đầu, cuối)`` của câu gần nghĩa câu hỏi nhất, khi đoạn có nhiều câu.
+    focus: tuple[int, int] | None = None
     #: Các từ của câu hỏi (dạng không dấu) có mặt trong đoạn.
     terms: tuple[str, ...] = ()
 
@@ -190,6 +194,14 @@ class Answer:
     toc: tuple[TocEntry, ...] = ()
     #: Các đoạn khớp khi tìm theo nội dung (``SEARCH``), điểm cao đứng trước.
     hits: tuple[SearchHit, ...] = ()
+    #: Câu hỏi như khi nói chuyện, không phải vài từ khoá.
+    is_question: bool = False
+    #: ``False``: đoạn đứng đầu quá xa câu hỏi, có thể tài liệu không nói về điều đó.
+    sure: bool = True
+    #: ``True``: kết quả tìm theo cả nghĩa; ``False``: chỉ so theo chữ.
+    by_meaning: bool = False
+    #: Câu đã dùng để tìm, nếu ứng dụng phải trả dấu hay sửa chữ gõ sai.
+    corrected: str = ""
     #: Câu hỏi thay thế, dùng khi không tìm thấy đúng mục.
     suggestions: tuple[str, ...] = ()
 
@@ -219,4 +231,7 @@ class Answer:
             figure["image_path"] = Path(figure["image_path"]).name
         for hit in data.get("hits", ()):
             hit.pop("spans", None)
+        if self.kind is not AnswerKind.SEARCH:  # các cờ này chỉ nói về kết quả tìm theo nội dung
+            for key in ("is_question", "sure", "by_meaning"):
+                data.pop(key)
         return {key: value for key, value in data.items() if value not in (None, "", (), [])}
