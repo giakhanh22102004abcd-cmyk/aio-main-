@@ -3,6 +3,9 @@
 #   lint     — ruff 0.17.x (quy tắc và định dạng), ghim như trong requirements-dev.txt
 #   test     — pytest trên Linux + Windows, Python 3.10 và 3.12, kèm ngưỡng độ phủ
 #   minimum  — pytest với đúng các phiên bản thấp nhất khai báo trong requirements.txt
+#              và requirements-semantic.txt
+#   meaning  — tải mô hình tìm theo nghĩa từ nơi phát hành, kiểm mã SHA-256, rồi chấm lại
+#              hai bộ câu hỏi: tìm kém đi thì CI đỏ, bảng kết quả nằm ở trang tóm tắt
 #   ui       — chạy ứng dụng thật, đo giao diện trên Chrome headless (scripts/ui_check.mjs),
 #              với Streamlit thấp nhất và mới nhất: bản Streamlit mới đổi cấu trúc trang thì báo ngay
 #   docker   — build ảnh và chờ ứng dụng báo "healthy"
@@ -58,8 +61,31 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.10"
-      - run: python -m pip install "streamlit==1.35.0" "pymupdf==1.24.0" "pytest>=8"
+      - run: >-
+          python -m pip install "streamlit==1.35.0" "pymupdf==1.24.0"
+          "onnxruntime==1.17.0" "tokenizers==0.15.0" "pytest>=8"
       - run: python -m pytest
+
+  meaning:
+    name: tìm theo nghĩa với mô hình thật
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt -r requirements-semantic.txt
+      - uses: actions/cache@v6
+        with:
+          path: runtime/models
+          key: model-${{ hashFiles('ai_notebook/semantic/model.py') }}
+      - run: python -m ai_notebook.semantic
+      - run: python -m pytest tests/test_encoder.py tests/test_semantic.py
+      - name: Chấm hai bộ câu hỏi
+        shell: bash
+        run: python scripts/evaluate.py --require-hit 0.9 | tee -a "$GITHUB_STEP_SUMMARY"
 
   ui:
     name: giao diện trên Chrome (Streamlit ${{ matrix.streamlit }})
